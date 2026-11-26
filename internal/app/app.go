@@ -12,6 +12,7 @@ import (
 	"sabree/internal/infrastructure/database/postgres"
 	"sabree/internal/middleware"
 	"sabree/internal/modules/health"
+	"sabree/internal/modules/hello"
 	"sabree/internal/server"
 	"sabree/internal/shared/logger"
 )
@@ -41,8 +42,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	)
 
 	healthHandler := health.NewHandler(pg)
+	helloHandler := hello.NewHandler()
 	router.V1(
 		healthHandler.RegisterRoutes,
+		helloHandler.RegisterRoutes,
 	)
 
 	srv := server.New(cfg.Addr(), router.Engine())
