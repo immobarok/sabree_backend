@@ -1,0 +1,90 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"sabree/internal/config"
+	"sabree/internal/infrastructure/database/postgres"
+	"sabree/internal/middleware"
+	"sabree/internal/modules/health"
+	"sabree/internal/server"
+	"sabree/internal/shared/logger"
+)
+
+type App struct {
+	cfg    *config.Config
+	log    *slog.Logger
+	pg     *pgxpool.Pool
+	router *server.Router
+	srv    *server.Server
+}
+
+func New(ctx context.Context, cfg *config.Config) (*App, error) {
+	log := logger.New(cfg.AppEnv)
+
+	pg, err := postgres.New(ctx, cfg.PostgresDSN)
+	if err != nil {
+		return nil, err
+	}
+	log.Info("postgres connected")
+
+	router := server.NewRouter(cfg.GinMode)
+	router.Use(
+		middleware.RequestID(log),
+		middleware.Logger(),
+		middleware.CORS(cfg.CORSAllowedOrigins),
+	)
+
+	healthHandler := health.NewHandler(pg)
+	router.V1(
+		healthHandler.RegisterRoutes,
+	)
+
+	srv := server.New(cfg.Addr(), router.Engine())
+
+	return &App{
+		cfg:    cfg,
+		log:    log,
+		pg:     pg,
+		router: router,
+		srv:    srv,
+	}, nil
+}
+
+func (a *App) Run(ctx context.Context) error {
+	errCh := make(chan error, 1)
+
+	go func() {
+		a.log.Info("http server starting", slog.String("addr", a.cfg.Addr()), slog.String("env", a.cfg.AppEnv))
+		errCh <- a.srv.Start()
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		a.log.Info("shutting down gracefully")
+		return a.Close()
+	}
+}
+
+func (a *App) Close() error {
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	var firstErr error
+	if err := a.srv.Shutdown(shutdownCtx); err != nil {
+		firstErr = fmt.Errorf("shutdown http server: %w", err)
+	}
+
+	if a.pg != nil {
+		a.pg.Close()
+	}
+
+	return firstErr
+}
