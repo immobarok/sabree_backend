@@ -15,6 +15,7 @@ import (
 	"sabree/internal/modules/auth"
 	"sabree/internal/modules/health"
 	"sabree/internal/modules/hello"
+	"sabree/internal/modules/organization"
 	"sabree/internal/server"
 	"sabree/internal/shared/logger"
 )
@@ -50,12 +51,17 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	authHandler := auth.NewHandler(authSvc, cfg.AppEnv == "production")
 	authMW := middleware.Auth(authSvc.ValidateToken)
 
+	orgRepo := organization.NewRepository(pg)
+	orgSvc := organization.NewService(orgRepo)
+	orgHandler := organization.NewHandler(orgSvc)
+
 	healthHandler := health.NewHandler(pg)
 	helloHandler := hello.NewHandler()
 	router.V1(
 		healthHandler.RegisterRoutes,
 		helloHandler.RegisterRoutes,
 		authHandler.RegisterRoutes(authMW),
+		orgHandler.RegisterRoutes(authMW),
 	)
 
 	srv := server.New(cfg.Addr(), router.Engine())
