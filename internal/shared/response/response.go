@@ -1,11 +1,13 @@
 package response
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 
 	"sabree/internal/shared/apperror"
+	"sabree/internal/shared/logger"
 	"sabree/internal/shared/pagination"
 	"sabree/internal/shared/validator"
 )
@@ -62,9 +64,13 @@ func Error(c *gin.Context, err error) {
 	}
 
 	if appErr, ok := apperror.As(err); ok {
+		if appErr.Code >= http.StatusInternalServerError {
+			logger.FromContext(c.Request.Context()).Error("internal error", slog.Any("error", appErr))
+		}
 		Fail(c, appErr.Code, appErr.Message, appErr.Details)
 		return
 	}
 
+	logger.FromContext(c.Request.Context()).Error("unhandled error", slog.Any("error", err))
 	Fail(c, http.StatusInternalServerError, "internal server error", nil)
 }
