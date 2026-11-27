@@ -11,6 +11,7 @@ import (
 	"sabree/internal/config"
 	"sabree/internal/infrastructure/database/postgres"
 	"sabree/internal/middleware"
+	"sabree/internal/modules/auth"
 	"sabree/internal/modules/health"
 	"sabree/internal/modules/hello"
 	"sabree/internal/server"
@@ -41,11 +42,17 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		middleware.CORS(cfg.CORSAllowedOrigins),
 	)
 
+	authRepo := auth.NewRepository(pg)
+	authSvc := auth.NewService(authRepo, cfg.JWTRefreshTTL)
+	authHandler := auth.NewHandler(authSvc, cfg.AppEnv == "production")
+	authMW := middleware.Auth(authSvc.ValidateToken)
+
 	healthHandler := health.NewHandler(pg)
 	helloHandler := hello.NewHandler()
 	router.V1(
 		healthHandler.RegisterRoutes,
 		helloHandler.RegisterRoutes,
+		authHandler.RegisterRoutes(authMW),
 	)
 
 	srv := server.New(cfg.Addr(), router.Engine())
