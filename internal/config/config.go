@@ -20,6 +20,7 @@ type Config struct {
 	JWTRefreshTTL      time.Duration
 	ResendAPIKey       string
 	MailFrom           string
+	FrontendURL        string
 	CORSAllowedOrigins []string
 }
 
@@ -36,7 +37,8 @@ func Load() (*Config, error) {
 		JWTAccessTTL:       getDuration("JWT_ACCESS_TTL", 15*time.Minute),
 		JWTRefreshTTL:      getDuration("JWT_REFRESH_TTL", 168*time.Hour),
 		ResendAPIKey:       os.Getenv("RESEND_API_KEY"),
-		MailFrom:           os.Getenv("MAIL_FROM"),
+		MailFrom:           getEnv("MAIL_FROM", "SABRE <noreply@example.com>"),
+		FrontendURL:        strings.TrimRight(getEnv("FRONTEND_URL", "http://localhost:3000"), "/"),
 		CORSAllowedOrigins: getSlice("CORS_ALLOWED_ORIGINS", []string{"http://localhost:3000"}),
 	}
 

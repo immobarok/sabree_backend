@@ -10,6 +10,7 @@ import (
 
 	"sabree/internal/config"
 	"sabree/internal/infrastructure/database/postgres"
+	"sabree/internal/infrastructure/mailer"
 	"sabree/internal/middleware"
 	"sabree/internal/modules/auth"
 	"sabree/internal/modules/health"
@@ -42,8 +43,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		middleware.CORS(cfg.CORSAllowedOrigins),
 	)
 
+	mail := mailer.New(cfg.ResendAPIKey, cfg.MailFrom, log)
+
 	authRepo := auth.NewRepository(pg)
-	authSvc := auth.NewService(authRepo, cfg.JWTRefreshTTL)
+	authSvc := auth.NewService(authRepo, mail, cfg.FrontendURL, cfg.JWTRefreshTTL)
 	authHandler := auth.NewHandler(authSvc, cfg.AppEnv == "production")
 	authMW := middleware.Auth(authSvc.ValidateToken)
 

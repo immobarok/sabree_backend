@@ -72,3 +72,40 @@ func (h *Handler) Me(c *gin.Context) {
 		IsSabreStaff: claims.IsSabreStaff,
 	})
 }
+
+func (h *Handler) Invite(c *gin.Context) {
+	claims, ok := middleware.CurrentUser(c)
+	if !ok {
+		response.Error(c, apperror.Unauthorized("unauthorized"))
+		return
+	}
+
+	var req InviteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	res, err := h.svc.Invite(c.Request.Context(), req, claims)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.Created(c, "invitation sent", res)
+}
+
+func (h *Handler) AcceptInvite(c *gin.Context) {
+	var req AcceptInviteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	if err := h.svc.AcceptInvite(c.Request.Context(), req); err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, "account activated, you can now log in", nil)
+}

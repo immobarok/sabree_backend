@@ -2,27 +2,37 @@ package auth
 
 import (
 	"context"
+	"fmt"
+	"html"
 	"net/netip"
+	"net/url"
 	"strings"
 	"time"
 
+	"sabree/internal/infrastructure/mailer"
 	"sabree/internal/middleware"
 	"sabree/internal/shared/apperror"
 	"sabree/pkg/security"
 )
 
+const inviteTokenTTL = 48 * time.Hour
+
 type Service struct {
-	repo       *Repository
-	sessionTTL time.Duration
+	repo        *Repository
+	mailer      mailer.Mailer
+	frontendURL string
+	sessionTTL  time.Duration
 }
 
-func NewService(repo *Repository, sessionTTL time.Duration) *Service {
+func NewService(repo *Repository, mail mailer.Mailer, frontendURL string, sessionTTL time.Duration) *Service {
 	if sessionTTL <= 0 {
 		sessionTTL = 7 * 24 * time.Hour
 	}
 	return &Service{
-		repo:       repo,
-		sessionTTL: sessionTTL,
+		repo:        repo,
+		mailer:      mail,
+		frontendURL: strings.TrimRight(frontendURL, "/"),
+		sessionTTL:  sessionTTL,
 	}
 }
 
@@ -73,6 +83,57 @@ func (s *Service) Login(ctx context.Context, req LoginRequest, ipStr, userAgent 
 			IsSabreStaff: user.IsSabreStaff,
 		},
 	}, nil
+}
+
+func (s *Service) Invite(ctx context.Context, req InviteRequest, inviter *middleware.AuthClaims) (*InviteResponse, error) {
+	req.Email = strings.TrimSpace(req.Email)
+	req.FullName = strings.TrimSpace(req.FullName)
+
+	rawToken, err := security.GenerateToken(32)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+
+	expiresAt := time.Now().UTC().Add(inviteTokenTTL)
+	userID, err := s.repo.CreateInvite(ctx, req, inviter.UserID, security.HashToken(rawToken), expiresAt)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+
+	inviteLink := fmt.Sprintf("%s/accept-invite?token=%s", s.frontendURL, url.QueryEscape(rawToken))
+	emailHTML := fmt.Sprintf(
+		`<p>Hi %s,</p><p>%s invited you to join <strong>SABRE</strong>.</p><p><a href="%s">Click here to set your password and activate your account</a></p><p>This link expires in 48 hours.</p>`,
+		html.EscapeString(req.FullName),
+		html.EscapeString(inviter.FullName),
+		html.EscapeString(inviteLink),
+	)
+
+	if err := s.mailer.Send(ctx, req.Email, "You're invited to SABRE", emailHTML); err != nil {
+		return nil, apperror.Internal(err)
+	}
+
+	return &InviteResponse{
+		UserID:    userID,
+		Email:     req.Email,
+		ExpiresAt: expiresAt,
+	}, nil
+}
+
+func (s *Service) AcceptInvite(ctx context.Context, req AcceptInviteRequest) error {
+	passwordHash, err := security.HashPassword(req.Password)
+	if err != nil {
+		return apperror.Internal(err)
+	}
+
+	accepted, err := s.repo.AcceptInvite(ctx, security.HashToken(strings.TrimSpace(req.Token)), passwordHash)
+	if err != nil {
+		return apperror.Internal(err)
+	}
+	if !accepted {
+		return apperror.BadRequest("invalid or expired invite token")
+	}
+
+	return nil
 }
 
 func (s *Service) ValidateToken(ctx context.Context, rawToken string) (*middleware.AuthClaims, error) {
