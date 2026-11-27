@@ -1,4 +1,4 @@
-.PHONY: run-api run-worker build test swagger tidy migrate-up migrate-down migrate-status migrate-create migrate-baseline
+.PHONY: run-api run-worker build test swagger tidy seed migrate-up migrate-down migrate-status migrate-create migrate-baseline
 
 run-api:
 	go run ./cmd/api
@@ -18,6 +18,9 @@ swagger:
 
 tidy:
 	go mod tidy
+
+seed:
+	go run ./cmd/seed
 
 migrate-up:
 	go run ./cmd/migrate up
