@@ -8,7 +8,7 @@ Production Go backend API for **SABRE Construction Planning Intelligence**, buil
 - **Database:** PostgreSQL 16+ (Neon / RDS / self-hosted) via [`pgx/v5`](https://github.com/jackc/pgx) + [`pgvector`](https://github.com/pgvector/pgvector-go)
 - **Migrations:** [`goose/v3`](https://github.com/pressly/goose) (embedded Go CLI under `cmd/migrate`)
 - **Background Jobs:** [`river`](https://github.com/riverqueue/river) (PostgreSQL-backed queue)
-- **Authentication & Security:** Argon2id password hashing (`golang.org/x/crypto/argon2`), SHA-256 hashed session tokens, HttpOnly cookie + Bearer token support
+- **Authentication & Security:** Argon2id password hashing (`golang.org/x/crypto/argon2`), SHA-256 hashed session tokens, HttpOnly cookie + Bearer token support, project-level RBAC middleware
 - **Email & Reporting:** [Resend](https://github.com/resend/resend-go), [Excelize](https://github.com/qax-os/excelize)
 - **Observability & Docs:** Structured logging (`log/slog`) with `X-Request-ID` tracing, Swagger/OpenAPI (`gin-swagger`)
 
@@ -28,19 +28,22 @@ sabree_backend/
 │   ├── app/                        # Dependency wiring, route mounting & graceful shutdown
 │   ├── config/                     # Typed environment configuration
 │   ├── server/                     # Versioned Gin router (/api/v1, /api/v2) & HTTP server
-│   ├── middleware/                 # Auth, CORS, structured request logger, X-Request-ID
+│   ├── middleware/                 # Auth, Project RBAC, CORS, structured logger, X-Request-ID
 │   ├── modules/                    # Feature/domain modules
-│   │   ├── auth/                   # Login, logout, current user session
+│   │   ├── auth/                   # Login, logout, me, invite & accept-invite
+│   │   ├── organization/           # Organizations & organization members
+│   │   ├── projects/               # Projects, project members & notification preferences
+│   │   ├── programme/              # Revisions, WBS, activities, CPM links, Gantt, driving path & movement
 │   │   ├── health/                 # Health & DB readiness check
 │   │   ├── hello/                  # Smoke test endpoint
 │   │   └── user/                   # User domain module
-│   ├── infrastructure/             # External adapters (postgres, queue, mailer, excel)
+│   ├── infrastructure/             # External adapters (postgres, mailer, queue, excel)
 │   ├── jobs/                       # River background job definitions
 │   └── shared/                     # apperror, logger, pagination, response, validator
 │
 ├── pkg/
 │   ├── security/                   # Argon2id password hashing & cryptographic tokens
-│   └── utils/                      # Framework-agnostic utilities
+│   └── utils/                      # Centralized helpers (env, parse, pgerr, string, uuid)
 │
 ├── migrations/postgres/            # Goose SQL schema migrations
 ├── docs/                           # Generated Swagger/OpenAPI specs
@@ -66,7 +69,7 @@ sabree_backend/
 cp .env.example .env
 ```
 
-Update `.env` with your `POSTGRES_DSN` (include `sslmode=require` for Neon) and a secure `JWT_SECRET`:
+Update `.env` with your `POSTGRES_DSN` (include `sslmode=require` for Neon), `RESEND_API_KEY`, `MAIL_FROM`, `FRONTEND_URL`, and a secure `JWT_SECRET`:
 
 ```bash
 openssl rand -hex 32
@@ -117,9 +120,10 @@ curl http://localhost:8080/api/v1/health
 | `POSTGRES_DSN` | **Yes** | — | PostgreSQL connection string |
 | `JWT_SECRET` | No | — | Secret key for signing tokens |
 | `JWT_ACCESS_TTL` | No | `15m` | Access token lifetime |
-| `JWT_REFRESH_TTL` | No | `168h` | Session / refresh lifetime |
-| `RESEND_API_KEY` | No | — | Resend API key for transactional email |
-| `MAIL_FROM` | No | — | Default sender email address |
+| `JWT_REFRESH_TTL` | No | `168h` | Session lifetime |
+| `RESEND_API_KEY` | No | — | Resend API key (logs emails locally if unset) |
+| `MAIL_FROM` | No | `SABRE <noreply@example.com>` | Sender address (`Name <email@domain>`) |
+| `FRONTEND_URL` | No | `http://localhost:3000` | Frontend base URL used in invite links |
 | `CORS_ALLOWED_ORIGINS` | No | `http://localhost:3000` | Comma-separated allowed CORS origins |
 | `SEED_ADMIN_EMAIL` | No | `admin@sabre.local` | Seeded admin email |
 | `SEED_ADMIN_PASSWORD` | No | `Admin@12345` | Seeded admin password |
@@ -146,9 +150,13 @@ curl http://localhost:8080/api/v1/health
 
 ---
 
-## API Overview
+## API Reference (`/api/v1`)
 
 All API endpoints are versioned under `/api/v1` (with `/api/v2` and deprecation header helpers built into `internal/server/router.go`).
+
+Protected routes accept either:
+- `Authorization: Bearer <token>` header, or
+- `sabre_session` HttpOnly cookie.
 
 ### Response Envelope
 
@@ -166,19 +174,64 @@ All API endpoints are versioned under `/api/v1` (with `/api/v2` and deprecation 
 }
 ```
 
-### Current Endpoints
+### System
 
-| Method | Path | Auth | Description |
+| Method | Path | Access | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/health` | Public | Server & PostgreSQL health check |
 | `GET` | `/api/v1/hello` | Public | Smoke test endpoint |
-| `POST` | `/api/v1/auth/login` | Public | Authenticate and create session (returns token + sets HttpOnly cookie) |
-| `GET` | `/api/v1/auth/me` | Required | Return current authenticated user |
-| `POST` | `/api/v1/auth/logout` | Required | Revoke active session and clear cookie |
 
-Protected routes accept either:
-- `Authorization: Bearer <token>` header, or
-- `sabre_session` HttpOnly cookie.
+### Auth & Invitations
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/auth/login` | Public | Authenticate and create session (returns token + sets HttpOnly cookie) |
+| `POST` | `/api/v1/auth/accept-invite` | Public | Set password from invite token and activate pending project memberships |
+| `GET` | `/api/v1/auth/me` | Authenticated | Return current authenticated user |
+| `POST` | `/api/v1/auth/logout` | Authenticated | Revoke active session and clear cookie |
+| `POST` | `/api/v1/auth/invite` | Authenticated | Invite a user and send a 48h activation email via Resend |
+
+### Organizations
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/organizations` | SABRE staff | Create an organization |
+| `GET` | `/api/v1/organizations` | Authenticated | Paginated list (all for staff, member orgs for clients) |
+| `GET` | `/api/v1/organizations/:id` | Staff / Org member | Get organization details |
+| `PATCH` | `/api/v1/organizations/:id` | Staff / Org owner | Update organization details |
+| `DELETE` | `/api/v1/organizations/:id` | SABRE staff | Delete an organization |
+| `GET` | `/api/v1/organizations/:id/members` | Staff / Org member | List organization members |
+
+### Projects
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/projects` | SABRE staff | Create a project under an organization |
+| `GET` | `/api/v1/projects` | Authenticated | Paginated list (`?organization_id=&include_archived=`) |
+| `GET` | `/api/v1/projects/:projectId` | Staff / Active member | Get project details |
+| `PATCH` | `/api/v1/projects/:projectId` | Staff / `client_admin` / `senior_planner` | Update project settings or archive/unarchive |
+| `DELETE` | `/api/v1/projects/:projectId` | SABRE staff | Delete a project |
+| `GET` | `/api/v1/projects/:projectId/members` | Staff / Active member | List project members (`?status=`) |
+| `PATCH` | `/api/v1/projects/:projectId/members/:userId` | Staff / `client_admin` / `senior_planner` | Update member role or status |
+| `GET` | `/api/v1/projects/:projectId/notification-prefs` | Staff / Active member | Get current user's notification preferences |
+| `PATCH` | `/api/v1/projects/:projectId/notification-prefs` | Staff / Active member | Upsert current user's notification preferences |
+
+### Programme Revisions, Gantt & Movement
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/projects/:projectId/revisions` | Staff / `senior_planner` / `client_admin` | Create a draft programme revision |
+| `GET` | `/api/v1/projects/:projectId/revisions` | Staff / Active member | Paginated revisions (`?status=`) |
+| `GET` | `/api/v1/projects/:projectId/current-revision` | Staff / Active member | Get current issued revision |
+| `GET` | `/api/v1/projects/:projectId/revisions/:revisionId` | Staff / Active member | Get single revision details |
+| `POST` | `/api/v1/projects/:projectId/revisions/:revisionId/issue` | Staff / `senior_planner` / `client_admin` | Issue revision, supersede previous, update project pointer & compute deltas |
+| `POST` | `/api/v1/projects/:projectId/revisions/:revisionId/wbs` | Staff / `senior_planner` / `client_admin` | Bulk upsert WBS groups |
+| `POST` | `/api/v1/projects/:projectId/revisions/:revisionId/activities` | Staff / `senior_planner` / `client_admin` | Bulk upsert activities & sync revision counts |
+| `POST` | `/api/v1/projects/:projectId/revisions/:revisionId/relationships` | Staff / `senior_planner` / `client_admin` | Bulk upsert CPM activity relationships |
+| `GET` | `/api/v1/projects/:projectId/revisions/:revisionId/gantt` | Staff / Active member | Gantt feed (`?search=&status=&critical=&max_float=`) |
+| `GET` | `/api/v1/projects/:projectId/revisions/:revisionId/driving-path` | Staff / Active member | Ordered driving path activities |
+| `GET` | `/api/v1/projects/:projectId/movement` | Staff / Active member | Activity deltas between revisions (`?from=&to=&only_moved=`) |
+| `GET` | `/api/v1/projects/:projectId/activities/:activityCode/history` | Staff / Active member | Cross-revision history of an activity code |
 
 ---
 
@@ -190,5 +243,6 @@ Protected routes accept either:
    - `repository.go` — PostgreSQL queries (`pgxpool.Pool`)
    - `service.go` — business logic returning `apperror` errors
    - `handler.go` — Gin handlers using `internal/shared/response`
-   - `routes.go` — `RegisterRoutes` method
-2. Wire the repository, service, handler, and route registrar inside `internal/app/app.go` under `router.V1(...)`.
+   - `routes.go` — `RegisterRoutes` method (use `middleware.RequireProjectAccess` for project-scoped routes)
+2. Reuse shared utilities from `pkg/utils/` (`Slugify`, `IsValidUUID`, `GetEnv`, `IsUniqueViolation`, `Parse*Ptr`).
+3. Wire the repository, service, handler, and route registrar inside `internal/app/app.go` under `router.V1(...)`.
