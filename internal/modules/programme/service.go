@@ -5,11 +5,10 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/google/uuid"
-
 	"sabree/internal/middleware"
 	"sabree/internal/shared/apperror"
 	"sabree/internal/shared/pagination"
+	"sabree/pkg/utils"
 )
 
 type Service struct {
@@ -54,7 +53,7 @@ func (s *Service) ListRevisions(ctx context.Context, projectID string, status *s
 }
 
 func (s *Service) GetRevision(ctx context.Context, projectID, revisionID string) (*Revision, error) {
-	if _, err := uuid.Parse(revisionID); err != nil {
+	if !utils.IsValidUUID(revisionID) {
 		return nil, apperror.BadRequest("invalid revision id")
 	}
 
@@ -80,7 +79,7 @@ func (s *Service) GetCurrentRevision(ctx context.Context, projectID string) (*Re
 }
 
 func (s *Service) IssueRevision(ctx context.Context, projectID, revisionID string, req IssueRevisionRequest, actor *middleware.AuthClaims) (*Revision, error) {
-	if _, err := uuid.Parse(revisionID); err != nil {
+	if !utils.IsValidUUID(revisionID) {
 		return nil, apperror.BadRequest("invalid revision id")
 	}
 
@@ -95,7 +94,7 @@ func (s *Service) IssueRevision(ctx context.Context, projectID, revisionID strin
 }
 
 func (s *Service) UpsertWBS(ctx context.Context, projectID, revisionID string, req BulkCreateWBSRequest) ([]WBSGroup, error) {
-	if _, err := uuid.Parse(revisionID); err != nil {
+	if !utils.IsValidUUID(revisionID) {
 		return nil, apperror.BadRequest("invalid revision id")
 	}
 
@@ -118,7 +117,7 @@ func (s *Service) UpsertWBS(ctx context.Context, projectID, revisionID string, r
 }
 
 func (s *Service) UpsertActivities(ctx context.Context, projectID, revisionID string, req BulkCreateActivitiesRequest) ([]Activity, error) {
-	if _, err := uuid.Parse(revisionID); err != nil {
+	if !utils.IsValidUUID(revisionID) {
 		return nil, apperror.BadRequest("invalid revision id")
 	}
 
@@ -141,7 +140,7 @@ func (s *Service) UpsertActivities(ctx context.Context, projectID, revisionID st
 }
 
 func (s *Service) UpsertRelationships(ctx context.Context, projectID, revisionID string, req BulkCreateRelationshipsRequest) ([]Relationship, error) {
-	if _, err := uuid.Parse(revisionID); err != nil {
+	if !utils.IsValidUUID(revisionID) {
 		return nil, apperror.BadRequest("invalid revision id")
 	}
 
@@ -167,7 +166,7 @@ func (s *Service) UpsertRelationships(ctx context.Context, projectID, revisionID
 }
 
 func (s *Service) GetGantt(ctx context.Context, projectID, revisionID string, filter GanttFilter) (*GanttResponse, error) {
-	if _, err := uuid.Parse(revisionID); err != nil {
+	if !utils.IsValidUUID(revisionID) {
 		return nil, apperror.BadRequest("invalid revision id")
 	}
 	if filter.Status != nil {
@@ -210,7 +209,7 @@ func (s *Service) GetGantt(ctx context.Context, projectID, revisionID string, fi
 }
 
 func (s *Service) GetDrivingPath(ctx context.Context, projectID, revisionID string) ([]Activity, error) {
-	if _, err := uuid.Parse(revisionID); err != nil {
+	if !utils.IsValidUUID(revisionID) {
 		return nil, apperror.BadRequest("invalid revision id")
 	}
 
@@ -230,10 +229,10 @@ func (s *Service) GetDrivingPath(ctx context.Context, projectID, revisionID stri
 }
 
 func (s *Service) GetMovement(ctx context.Context, projectID, fromRevID, toRevID string, onlyMoved bool) ([]ActivityDelta, error) {
-	if _, err := uuid.Parse(fromRevID); err != nil {
+	if !utils.IsValidUUID(fromRevID) {
 		return nil, apperror.BadRequest("invalid from revision id")
 	}
-	if _, err := uuid.Parse(toRevID); err != nil {
+	if !utils.IsValidUUID(toRevID) {
 		return nil, apperror.BadRequest("invalid to revision id")
 	}
 

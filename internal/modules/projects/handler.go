@@ -9,6 +9,7 @@ import (
 	"sabree/internal/shared/apperror"
 	"sabree/internal/shared/pagination"
 	"sabree/internal/shared/response"
+	"sabree/pkg/utils"
 )
 
 type Handler struct {
@@ -48,10 +49,7 @@ func (h *Handler) List(c *gin.Context) {
 		return
 	}
 
-	var orgID *string
-	if v := strings.TrimSpace(c.Query("organization_id")); v != "" {
-		orgID = &v
-	}
+	orgID := utils.ParseStringPtr(c.Query("organization_id"))
 	includeArchived := strings.EqualFold(c.Query("include_archived"), "true")
 
 	p := pagination.FromGin(c)
@@ -124,10 +122,7 @@ func (h *Handler) ListMembers(c *gin.Context) {
 		return
 	}
 
-	var status *string
-	if v := strings.TrimSpace(c.Query("status")); v != "" {
-		status = &v
-	}
+	status := utils.ParseStringPtr(c.Query("status"))
 
 	members, err := h.svc.ListMembers(c.Request.Context(), c.Param("projectId"), status, actor)
 	if err != nil {

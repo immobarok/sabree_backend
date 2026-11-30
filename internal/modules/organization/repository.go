@@ -5,8 +5,9 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"sabree/pkg/utils"
 )
 
 var ErrSlugConflict = errors.New("slug already exists")
@@ -36,8 +37,7 @@ func (r *Repository) Create(ctx context.Context, name, slug, kind string, packag
 		&o.UpdatedAt,
 	)
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		if utils.IsUniqueViolation(err) {
 			return nil, ErrSlugConflict
 		}
 		return nil, err

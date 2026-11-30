@@ -5,8 +5,9 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"sabree/pkg/utils"
 )
 
 var (
@@ -889,16 +890,14 @@ func scanActivity(row rowScanner) (*Activity, error) {
 }
 
 func mapPgError(err error) error {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		switch pgErr.Code {
-		case "23505":
-			return ErrConflict
-		case "23503":
-			return ErrForeignKey
-		case "23514":
-			return ErrCheck
-		}
+	switch {
+	case utils.IsUniqueViolation(err):
+		return ErrConflict
+	case utils.IsForeignKeyViolation(err):
+		return ErrForeignKey
+	case utils.IsCheckViolation(err):
+		return ErrCheck
+	default:
+		return err
 	}
-	return err
 }

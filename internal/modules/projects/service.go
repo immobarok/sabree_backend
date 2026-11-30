@@ -3,17 +3,13 @@ package projects
 import (
 	"context"
 	"errors"
-	"regexp"
 	"strings"
-
-	"github.com/google/uuid"
 
 	"sabree/internal/middleware"
 	"sabree/internal/shared/apperror"
 	"sabree/internal/shared/pagination"
+	"sabree/pkg/utils"
 )
-
-var nonAlnumRegex = regexp.MustCompile(`[^a-z0-9]+`)
 
 type Service struct {
 	repo *Repository
@@ -31,29 +27,19 @@ func (s *Service) Create(ctx context.Context, req CreateRequest, actor *middlewa
 	req.Code = strings.TrimSpace(req.Code)
 	req.Name = strings.TrimSpace(req.Name)
 
-	slug := slugify(req.Slug)
+	slug := utils.Slugify(req.Slug)
 	if slug == "" {
-		slug = slugify(req.Name)
+		slug = utils.Slugify(req.Name)
 	}
 	if slug == "" {
 		return nil, apperror.BadRequest("invalid project slug")
 	}
 
-	if req.PackageTier == "" {
-		req.PackageTier = "remote_planner_monthly"
-	}
-	if req.PlanningSoftware == "" {
-		req.PlanningSoftware = "asta_powerproject"
-	}
-	if strings.TrimSpace(req.Timezone) == "" {
-		req.Timezone = "Europe/London"
-	}
-	if strings.TrimSpace(req.WorkingWeek) == "" {
-		req.WorkingWeek = "Mon to Fri"
-	}
-	if strings.TrimSpace(req.LanguageCode) == "" {
-		req.LanguageCode = "en-GB"
-	}
+	req.PackageTier = utils.DefaultString(req.PackageTier, "remote_planner_monthly")
+	req.PlanningSoftware = utils.DefaultString(req.PlanningSoftware, "asta_powerproject")
+	req.Timezone = utils.DefaultString(req.Timezone, "Europe/London")
+	req.WorkingWeek = utils.DefaultString(req.WorkingWeek, "Mon to Fri")
+	req.LanguageCode = utils.DefaultString(req.LanguageCode, "en-GB")
 
 	cutoffDay := int16(5)
 	if req.ReportingCutoffDay != nil {
@@ -75,10 +61,8 @@ func (s *Service) Create(ctx context.Context, req CreateRequest, actor *middlewa
 }
 
 func (s *Service) List(ctx context.Context, orgID *string, includeArchived bool, p pagination.Params, actor *middleware.AuthClaims) ([]Project, pagination.Meta, error) {
-	if orgID != nil {
-		if _, err := uuid.Parse(*orgID); err != nil {
-			return nil, pagination.Meta{}, apperror.BadRequest("invalid organization_id")
-		}
+	if orgID != nil && !utils.IsValidUUID(*orgID) {
+		return nil, pagination.Meta{}, apperror.BadRequest("invalid organization_id")
 	}
 
 	var (
@@ -100,7 +84,7 @@ func (s *Service) List(ctx context.Context, orgID *string, includeArchived bool,
 }
 
 func (s *Service) GetByID(ctx context.Context, id string, actor *middleware.AuthClaims) (*Project, error) {
-	if _, err := uuid.Parse(id); err != nil {
+	if !utils.IsValidUUID(id) {
 		return nil, apperror.BadRequest("invalid project id")
 	}
 
@@ -120,7 +104,7 @@ func (s *Service) GetByID(ctx context.Context, id string, actor *middleware.Auth
 }
 
 func (s *Service) Update(ctx context.Context, id string, req UpdateRequest, actor *middleware.AuthClaims) (*Project, error) {
-	if _, err := uuid.Parse(id); err != nil {
+	if !utils.IsValidUUID(id) {
 		return nil, apperror.BadRequest("invalid project id")
 	}
 
@@ -128,14 +112,8 @@ func (s *Service) Update(ctx context.Context, id string, req UpdateRequest, acto
 		return nil, err
 	}
 
-	if req.Code != nil {
-		trimmed := strings.TrimSpace(*req.Code)
-		req.Code = &trimmed
-	}
-	if req.Name != nil {
-		trimmed := strings.TrimSpace(*req.Name)
-		req.Name = &trimmed
-	}
+	req.Code = utils.TrimPtr(req.Code)
+	req.Name = utils.TrimPtr(req.Name)
 
 	project, err := s.repo.Update(ctx, id, req)
 	if err != nil {
@@ -155,7 +133,7 @@ func (s *Service) Delete(ctx context.Context, id string, actor *middleware.AuthC
 	if !actor.IsSabreStaff {
 		return apperror.Forbidden("only SABRE staff can delete projects")
 	}
-	if _, err := uuid.Parse(id); err != nil {
+	if !utils.IsValidUUID(id) {
 		return apperror.BadRequest("invalid project id")
 	}
 
@@ -171,7 +149,7 @@ func (s *Service) Delete(ctx context.Context, id string, actor *middleware.AuthC
 }
 
 func (s *Service) ListMembers(ctx context.Context, projectID string, status *string, actor *middleware.AuthClaims) ([]Member, error) {
-	if _, err := uuid.Parse(projectID); err != nil {
+	if !utils.IsValidUUID(projectID) {
 		return nil, apperror.BadRequest("invalid project id")
 	}
 	if status != nil {
@@ -202,10 +180,10 @@ func (s *Service) ListMembers(ctx context.Context, projectID string, status *str
 }
 
 func (s *Service) UpdateMember(ctx context.Context, projectID, userID string, req UpdateMemberRequest, actor *middleware.AuthClaims) (*Member, error) {
-	if _, err := uuid.Parse(projectID); err != nil {
+	if !utils.IsValidUUID(projectID) {
 		return nil, apperror.BadRequest("invalid project id")
 	}
-	if _, err := uuid.Parse(userID); err != nil {
+	if !utils.IsValidUUID(userID) {
 		return nil, apperror.BadRequest("invalid user id")
 	}
 
@@ -225,7 +203,7 @@ func (s *Service) UpdateMember(ctx context.Context, projectID, userID string, re
 }
 
 func (s *Service) GetNotificationPrefs(ctx context.Context, projectID string, actor *middleware.AuthClaims) (*NotificationPrefs, error) {
-	if _, err := uuid.Parse(projectID); err != nil {
+	if !utils.IsValidUUID(projectID) {
 		return nil, apperror.BadRequest("invalid project id")
 	}
 
@@ -241,7 +219,7 @@ func (s *Service) GetNotificationPrefs(ctx context.Context, projectID string, ac
 }
 
 func (s *Service) UpdateNotificationPrefs(ctx context.Context, projectID string, req UpdateNotificationPrefsRequest, actor *middleware.AuthClaims) (*NotificationPrefs, error) {
-	if _, err := uuid.Parse(projectID); err != nil {
+	if !utils.IsValidUUID(projectID) {
 		return nil, apperror.BadRequest("invalid project id")
 	}
 
@@ -275,10 +253,4 @@ func (s *Service) requireProjectAccess(ctx context.Context, projectID string, ac
 		return apperror.Forbidden("insufficient project permissions")
 	}
 	return nil
-}
-
-func slugify(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
-	s = nonAlnumRegex.ReplaceAllString(s, "-")
-	return strings.Trim(s, "-")
 }

@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
 
 	"sabree/internal/infrastructure/database/postgres"
 	"sabree/pkg/security"
+	"sabree/pkg/utils"
 )
 
 func main() {
@@ -22,9 +22,9 @@ func main() {
 		log.Fatal("POSTGRES_DSN is not set")
 	}
 
-	email := envOr("SEED_ADMIN_EMAIL", "admin@sabre.local")
-	password := envOr("SEED_ADMIN_PASSWORD", "Admin@12345")
-	fullName := envOr("SEED_ADMIN_NAME", "SABRE Admin")
+	email := utils.GetEnv("SEED_ADMIN_EMAIL", "admin@sabre.local")
+	password := utils.GetEnv("SEED_ADMIN_PASSWORD", "Admin@12345")
+	fullName := utils.GetEnv("SEED_ADMIN_NAME", "SABRE Admin")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -82,11 +82,4 @@ func main() {
 	}
 
 	fmt.Printf("seed complete | org=%s user=%s email=%s\n", orgID, userID, email)
-}
-
-func envOr(key, fallback string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-		return v
-	}
-	return fallback
 }

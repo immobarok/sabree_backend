@@ -3,17 +3,13 @@ package organization
 import (
 	"context"
 	"errors"
-	"regexp"
 	"strings"
-
-	"github.com/google/uuid"
 
 	"sabree/internal/middleware"
 	"sabree/internal/shared/apperror"
 	"sabree/internal/shared/pagination"
+	"sabree/pkg/utils"
 )
-
-var nonAlnumRegex = regexp.MustCompile(`[^a-z0-9]+`)
 
 type Service struct {
 	repo *Repository
@@ -29,18 +25,15 @@ func (s *Service) Create(ctx context.Context, req CreateRequest, actor *middlewa
 	}
 
 	name := strings.TrimSpace(req.Name)
-	slug := slugify(req.Slug)
+	slug := utils.Slugify(req.Slug)
 	if slug == "" {
-		slug = slugify(name)
+		slug = utils.Slugify(name)
 	}
 	if slug == "" {
 		return nil, apperror.BadRequest("invalid organization slug")
 	}
 
-	kind := req.Kind
-	if kind == "" {
-		kind = "contractor"
-	}
+	kind := utils.DefaultString(req.Kind, "contractor")
 
 	org, err := s.repo.Create(ctx, name, slug, kind, req.PackageTier, req.BillingEmail)
 	if err != nil {
@@ -73,7 +66,7 @@ func (s *Service) List(ctx context.Context, p pagination.Params, actor *middlewa
 }
 
 func (s *Service) GetByID(ctx context.Context, id string, actor *middleware.AuthClaims) (*Organization, error) {
-	if _, err := uuid.Parse(id); err != nil {
+	if !utils.IsValidUUID(id) {
 		return nil, apperror.BadRequest("invalid organization id")
 	}
 
@@ -99,7 +92,7 @@ func (s *Service) GetByID(ctx context.Context, id string, actor *middleware.Auth
 }
 
 func (s *Service) Update(ctx context.Context, id string, req UpdateRequest, actor *middleware.AuthClaims) (*Organization, error) {
-	if _, err := uuid.Parse(id); err != nil {
+	if !utils.IsValidUUID(id) {
 		return nil, apperror.BadRequest("invalid organization id")
 	}
 
@@ -113,10 +106,7 @@ func (s *Service) Update(ctx context.Context, id string, req UpdateRequest, acto
 		}
 	}
 
-	if req.Name != nil {
-		trimmed := strings.TrimSpace(*req.Name)
-		req.Name = &trimmed
-	}
+	req.Name = utils.TrimPtr(req.Name)
 
 	org, err := s.repo.Update(ctx, id, req)
 	if err != nil {
@@ -133,7 +123,7 @@ func (s *Service) Delete(ctx context.Context, id string, actor *middleware.AuthC
 	if !actor.IsSabreStaff {
 		return apperror.Forbidden("only SABRE staff can delete organizations")
 	}
-	if _, err := uuid.Parse(id); err != nil {
+	if !utils.IsValidUUID(id) {
 		return apperror.BadRequest("invalid organization id")
 	}
 
@@ -149,7 +139,7 @@ func (s *Service) Delete(ctx context.Context, id string, actor *middleware.AuthC
 }
 
 func (s *Service) ListMembers(ctx context.Context, id string, actor *middleware.AuthClaims) ([]Member, error) {
-	if _, err := uuid.Parse(id); err != nil {
+	if !utils.IsValidUUID(id) {
 		return nil, apperror.BadRequest("invalid organization id")
 	}
 
@@ -176,10 +166,4 @@ func (s *Service) ListMembers(ctx context.Context, id string, actor *middleware.
 		return nil, apperror.Internal(err)
 	}
 	return members, nil
-}
-
-func slugify(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
-	s = nonAlnumRegex.ReplaceAllString(s, "-")
-	return strings.Trim(s, "-")
 }

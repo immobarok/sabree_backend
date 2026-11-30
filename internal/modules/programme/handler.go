@@ -1,7 +1,6 @@
 package programme
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -10,6 +9,7 @@ import (
 	"sabree/internal/shared/apperror"
 	"sabree/internal/shared/pagination"
 	"sabree/internal/shared/response"
+	"sabree/pkg/utils"
 )
 
 type Handler struct {
@@ -37,10 +37,7 @@ func (h *Handler) CreateRevision(c *gin.Context) {
 }
 
 func (h *Handler) ListRevisions(c *gin.Context) {
-	var status *string
-	if v := strings.TrimSpace(c.Query("status")); v != "" {
-		status = &v
-	}
+	status := utils.ParseStringPtr(c.Query("status"))
 
 	p := pagination.FromGin(c)
 	items, meta, err := h.svc.ListRevisions(c.Request.Context(), c.Param("projectId"), status, p)
@@ -145,28 +142,23 @@ func (h *Handler) UpsertRelationships(c *gin.Context) {
 }
 
 func (h *Handler) GetGantt(c *gin.Context) {
-	filter := GanttFilter{
-		Search: strings.TrimSpace(c.Query("search")),
+	critical, err := utils.ParseBoolPtr(c.Query("critical"))
+	if err != nil {
+		response.Error(c, apperror.BadRequest("critical must be true or false"))
+		return
 	}
 
-	if v := strings.TrimSpace(c.Query("status")); v != "" {
-		filter.Status = &v
+	maxFloat, err := utils.ParseIntPtr(c.Query("max_float"))
+	if err != nil {
+		response.Error(c, apperror.BadRequest("max_float must be an integer"))
+		return
 	}
-	if v := strings.TrimSpace(c.Query("critical")); v != "" {
-		b, err := strconv.ParseBool(v)
-		if err != nil {
-			response.Error(c, apperror.BadRequest("critical must be true or false"))
-			return
-		}
-		filter.Critical = &b
-	}
-	if v := strings.TrimSpace(c.Query("max_float")); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			response.Error(c, apperror.BadRequest("max_float must be an integer"))
-			return
-		}
-		filter.MaxFloat = &n
+
+	filter := GanttFilter{
+		Search:   strings.TrimSpace(c.Query("search")),
+		Status:   utils.ParseStringPtr(c.Query("status")),
+		Critical: critical,
+		MaxFloat: maxFloat,
 	}
 
 	data, err := h.svc.GetGantt(c.Request.Context(), c.Param("projectId"), c.Param("revisionId"), filter)

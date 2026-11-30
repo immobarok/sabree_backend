@@ -5,10 +5,10 @@ import (
 	"slices"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	"sabree/internal/shared/apperror"
 	"sabree/internal/shared/response"
+	"sabree/pkg/utils"
 )
 
 const projectRoleKey = "project_access_role"
@@ -24,7 +24,7 @@ func RequireProjectAccess(resolve ProjectRoleResolver, allowedRoles ...string) g
 		}
 
 		projectID := c.Param("projectId")
-		if _, err := uuid.Parse(projectID); err != nil {
+		if !utils.IsValidUUID(projectID) {
 			response.Error(c, apperror.BadRequest("invalid project id"))
 			return
 		}
