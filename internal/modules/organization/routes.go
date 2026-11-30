@@ -6,7 +6,6 @@ func (h *Handler) RegisterRoutes(authMW gin.HandlerFunc) func(rg *gin.RouterGrou
 	return func(rg *gin.RouterGroup) {
 		group := rg.Group("/organizations")
 		group.Use(authMW)
-
 		group.POST("", h.Create)
 		group.GET("", h.List)
 		group.GET("/:id", h.GetByID)
