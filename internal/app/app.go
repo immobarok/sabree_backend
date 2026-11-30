@@ -13,11 +13,13 @@ import (
 	"sabree/internal/infrastructure/mailer"
 	"sabree/internal/middleware"
 	"sabree/internal/modules/auth"
+	"sabree/internal/modules/events"
 	"sabree/internal/modules/health"
 	"sabree/internal/modules/hello"
 	"sabree/internal/modules/organization"
 	"sabree/internal/modules/programme"
 	"sabree/internal/modules/projects"
+	"sabree/internal/modules/risks"
 	"sabree/internal/server"
 	"sabree/internal/shared/logger"
 )
@@ -65,6 +67,14 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	programmeSvc := programme.NewService(programmeRepo)
 	programmeHandler := programme.NewHandler(programmeSvc)
 
+	eventRepo := events.NewRepository(pg)
+	eventSvc := events.NewService(eventRepo)
+	eventHandler := events.NewHandler(eventSvc)
+
+	riskRepo := risks.NewRepository(pg)
+	riskSvc := risks.NewService(riskRepo)
+	riskHandler := risks.NewHandler(riskSvc)
+
 	healthHandler := health.NewHandler(pg)
 	helloHandler := hello.NewHandler()
 	router.V1(
@@ -74,6 +84,8 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		orgHandler.RegisterRoutes(authMW),
 		projectHandler.RegisterRoutes(authMW),
 		programmeHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
+		eventHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
+		riskHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
 	)
 
 	srv := server.New(cfg.Addr(), router.Engine())
