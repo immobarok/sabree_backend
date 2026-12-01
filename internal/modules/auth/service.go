@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"fmt"
-	"html"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -101,12 +100,7 @@ func (s *Service) Invite(ctx context.Context, req InviteRequest, inviter *middle
 	}
 
 	inviteLink := fmt.Sprintf("%s/accept-invite?token=%s", s.frontendURL, url.QueryEscape(rawToken))
-	emailHTML := fmt.Sprintf(
-		`<p>Hi %s,</p><p>%s invited you to join <strong>SABRE</strong>.</p><p><a href="%s">Click here to set your password and activate your account</a></p><p>This link expires in 48 hours.</p>`,
-		html.EscapeString(req.FullName),
-		html.EscapeString(inviter.FullName),
-		html.EscapeString(inviteLink),
-	)
+	emailHTML := mailer.RenderInviteEmail(req.FullName, inviter.FullName, inviteLink)
 
 	if err := s.mailer.Send(ctx, req.Email, "You're invited to SABRE", emailHTML); err != nil {
 		return nil, apperror.Internal(err)

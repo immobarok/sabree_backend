@@ -24,6 +24,7 @@ import (
 	"sabree/internal/modules/review"
 	"sabree/internal/modules/risks"
 	"sabree/internal/modules/scenarios"
+	"sabree/internal/modules/user"
 	"sabree/internal/server"
 	"sabree/internal/shared/logger"
 )
@@ -58,6 +59,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	authSvc := auth.NewService(authRepo, mail, cfg.FrontendURL, cfg.JWTRefreshTTL)
 	authHandler := auth.NewHandler(authSvc, cfg.AppEnv == "production")
 	authMW := middleware.Auth(authSvc.ValidateToken)
+
+	userRepo := user.NewRepository(pg)
+	userSvc := user.NewService(userRepo)
+	userHandler := user.NewHandler(userSvc)
 
 	orgRepo := organization.NewRepository(pg)
 	orgSvc := organization.NewService(orgRepo)
@@ -101,6 +106,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		healthHandler.RegisterRoutes,
 		helloHandler.RegisterRoutes,
 		authHandler.RegisterRoutes(authMW),
+		userHandler.RegisterRoutes(authMW),
 		orgHandler.RegisterRoutes(authMW),
 		projectHandler.RegisterRoutes(authMW),
 		programmeHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
