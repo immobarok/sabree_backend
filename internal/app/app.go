@@ -22,6 +22,7 @@ import (
 	"sabree/internal/modules/projects"
 	"sabree/internal/modules/review"
 	"sabree/internal/modules/risks"
+	"sabree/internal/modules/scenarios"
 	"sabree/internal/server"
 	"sabree/internal/shared/logger"
 )
@@ -85,6 +86,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	reviewSvc := review.NewService(reviewRepo)
 	reviewHandler := review.NewHandler(reviewSvc)
 
+	scenarioRepo := scenarios.NewRepository(pg)
+	scenarioSvc := scenarios.NewService(scenarioRepo)
+	scenarioHandler := scenarios.NewHandler(scenarioSvc)
+
 	healthHandler := health.NewHandler(pg)
 	helloHandler := hello.NewHandler()
 	router.V1(
@@ -98,6 +103,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		riskHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
 		evidenceHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
 		reviewHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
+		scenarioHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
 	)
 
 	srv := server.New(cfg.Addr(), router.Engine())
