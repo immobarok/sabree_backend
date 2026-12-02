@@ -27,3 +27,11 @@ Thumbs.db
 tmp/
 logs/
 *.log
+
+# Backups & Python sidecar virtualenv
+backups/
+*.dump
+*.sha256
+.venv/
+__pycache__/
+*.pyc

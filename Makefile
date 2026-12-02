@@ -1,4 +1,4 @@
-.PHONY: run-api run-worker build test swagger tidy seed migrate-up migrate-down migrate-status migrate-create migrate-baseline
+.PHONY: run-api run-worker build test check backup swagger tidy seed migrate-up migrate-down migrate-status migrate-create migrate-baseline
 
 run-api:
 	go run ./cmd/api
@@ -12,6 +12,12 @@ build:
 
 test:
 	go test -v -race ./...
+
+check:
+	./scripts/check.sh
+
+backup:
+	./scripts/backup_and_verify.sh
 
 swagger:
 	swag init -g cmd/api/main.go -o docs

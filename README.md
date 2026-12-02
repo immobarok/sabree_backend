@@ -1,16 +1,17 @@
 # SABRE Backend
 
-Production Go backend API for **SABRE Construction Planning Intelligence**, built with a modular monolith architecture on **Gin** and **PostgreSQL**.
+Production Go backend API & AI platform for **SABRE Construction Planning Intelligence**, built with a modular monolith architecture on **Gin** and **PostgreSQL**.
 
 ## Tech Stack
 
 - **Language & HTTP Framework:** Go, [Gin](https://github.com/gin-gonic/gin)
 - **Database:** PostgreSQL 16+ (Neon / RDS / self-hosted) via [`pgx/v5`](https://github.com/jackc/pgx) + [`pgvector`](https://github.com/pgvector/pgvector-go)
-- **Migrations:** [`goose/v3`](https://github.com/pressly/goose) (embedded Go CLI under `cmd/migrate`)
-- **Background Jobs:** [`river`](https://github.com/riverqueue/river) (PostgreSQL-backed queue)
-- **Authentication & Security:** Argon2id password hashing (`golang.org/x/crypto/argon2`), SHA-256 hashed session tokens, HttpOnly cookie + Bearer token support, project-level RBAC middleware
-- **Email & Reporting:** [Resend](https://github.com/resend/resend-go), [Excelize](https://github.com/qax-os/excelize)
-- **Observability & Docs:** Structured logging (`log/slog`) with `X-Request-ID` tracing, Swagger/OpenAPI (`gin-swagger`)
+- **Migrations:** [`goose/v3`](https://github.com/pressly/goose) (embedded CLI under `cmd/migrate`, Neon PgBouncer compatible)
+- **Background Jobs:** [`river`](https://github.com/riverqueue/river) (PostgreSQL-backed queue under `cmd/worker`)
+- **Programme Parsers & CPM Engine:** Pure Go CPM Engine (`internal/domain/cpm`), native MS Project `.xml` parser, plus Python/MPXJ sidecar (`services/mpxj-parser`) for Asta Powerproject `.pp`, MS Project `.mpp`, and Primavera `.xer`
+- **AI Models & Governance:** Multi-tier OpenAI-compatible client (**Sol** for planning/analysis, **Luna** for classification, **Astra** for admin-locked Deep Analysis, plus audio transcription) with per-project monthly usage tracking & limits
+- **Storage, Email & Reporting:** S3/Cloudflare R2 SigV4 presigned uploads & per-project isolation, Inbound Email webhook with full audit trail, [Resend](https://github.com/resend/resend-go), [Excelize](https://github.com/qax-os/excelize)
+- **Security & Observability:** Invite-only onboarding, Argon2id password hashing, SHA-256 session tokens (HttpOnly cookie + Bearer), project-level RBAC middleware, immutable `audit_logs`, `log/slog` with `X-Request-ID`
 
 ---
 
@@ -20,37 +21,50 @@ Production Go backend API for **SABRE Construction Planning Intelligence**, buil
 sabree_backend/
 ├── cmd/
 │   ├── api/                        # HTTP API server entry point
-│   ├── worker/                     # Standalone River background worker entry point
-│   ├── migrate/                    # Goose database migration CLI
-│   └── seed/                       # Initial SABRE internal org & admin seeder
+│   ├── worker/                     # River background worker (email & voice transcription)
+│   ├── migrate/                    # Goose migration CLI
+│   └── seed/                       # Initial SABRE internal org & staff admin seeder
 │
 ├── internal/
 │   ├── app/                        # Dependency wiring, route mounting & graceful shutdown
 │   ├── config/                     # Typed environment configuration
+│   ├── domain/
+│   │   └── cpm/                    # Pure Go CPM engine (forward/backward pass, float, critical path)
 │   ├── server/                     # Versioned Gin router (/api/v1, /api/v2) & HTTP server
 │   ├── middleware/                 # Auth, Project RBAC, CORS, structured logger, X-Request-ID
-│   ├── modules/                    # Feature/domain modules
+│   ├── modules/
 │   │   ├── auth/                   # Login, logout, me, invite & accept-invite
+│   │   ├── user/                   # User profile, password change & staff directory
 │   │   ├── organization/           # Organizations & organization members
-│   │   ├── projects/               # Projects, project members & notification preferences
-│   │   ├── programme/              # Revisions, WBS, activities, CPM links, Gantt, driving path & movement
+│   │   ├── projects/               # Projects, members, notification prefs & AI usage summary
+│   │   ├── programme/              # Revisions, import (.xml/.pp/.mpp/.xer), WBS, activities, Gantt, driving path & movement
+│   │   ├── events/                 # Project events, chronology & activity links
+│   │   ├── risks/                  # Risks & opportunities, activity impacts & history
+│   │   ├── evidence/               # Presigned R2/S3 uploads, site evidence (FTS) & evidence traces
+│   │   ├── inbound/                # Project inbound email webhook & attachment ingestion
+│   │   ├── review/                 # AI planner review queue (approve/amend/reject/defer/clarify) + audit trail
+│   │   ├── scenarios/              # What-if CPM scenarios & live non-destructive simulation
+│   │   ├── reports/                # Formal reports & lookahead rows
+│   │   ├── analysis/               # SABRE Analysis Q&A threads & out-of-cycle planner requests
+│   │   ├── sabreai/                # Sol/Luna/Astra AI endpoints, usage guard & cut-off review pack
+│   │   ├── notifications/          # In-app notifications & project audit logs
+│   │   ├── leads/                  # Public /book-a-call consultation leads
 │   │   ├── health/                 # Health & DB readiness check
-│   │   ├── hello/                  # Smoke test endpoint
-│   │   └── user/                   # User domain module
-│   ├── infrastructure/             # External adapters (postgres, mailer, queue, excel)
-│   ├── jobs/                       # River background job definitions
+│   │   └── hello/                  # Smoke test endpoint
+│   ├── infrastructure/             # postgres, storage (S3/R2), mailer, ai, parser, queue, excel
+│   ├── jobs/                       # River workers (send_email, transcribe_audio)
 │   └── shared/                     # apperror, logger, pagination, response, validator
 │
+├── services/
+│   └── mpxj-parser/                # FastAPI + MPXJ sidecar container for Asta (.pp) & MS Project (.mpp)
 ├── pkg/
 │   ├── security/                   # Argon2id password hashing & cryptographic tokens
 │   └── utils/                      # Centralized helpers (env, parse, pgerr, string, uuid)
-│
-├── migrations/postgres/            # Goose SQL schema migrations
-├── docs/                           # Generated Swagger/OpenAPI specs
-├── deployments/docker/             # Container & deployment configs
-├── scripts/                        # Helper scripts
-├── tests/integration/              # Integration & E2E tests
-├── .env.example                    # Environment variable template
+├── migrations/postgres/            # Goose SQL migrations (00001_init.sql, 00002_phase3.sql)
+├── deployments/docker/             # Multi-stage Dockerfile & docker-compose.yml (postgres + mpxj + api)
+├── scripts/                        # check.sh & backup_and_verify.sh (nightly dump + restore test)
+├── .github/workflows/              # ci.yml & nightly-backup.yml
+├── tests/integration/              # Integration tests
 └── Makefile                        # Common development commands
 ```
 
@@ -62,6 +76,7 @@ sabree_backend/
 
 - Go 1.24+
 - PostgreSQL 16+ (local or [Neon](https://neon.tech))
+- Docker (optional, for running the MPXJ `.pp`/`.mpp` sidecar and local compose stack)
 
 ### 1. Configure Environment
 
@@ -69,65 +84,30 @@ sabree_backend/
 cp .env.example .env
 ```
 
-Update `.env` with your `POSTGRES_DSN` (include `sslmode=require` for Neon), `RESEND_API_KEY`, `MAIL_FROM`, `FRONTEND_URL`, and a secure `JWT_SECRET`:
-
+Generate a 256-bit secret for `JWT_SECRET`:
 ```bash
 openssl rand -hex 32
 ```
 
-### 2. Database Migrations
+### 2. Run Migrations & Seed Admin
 
-For a **fresh database**:
 ```bash
 make migrate-up
-```
-
-If your schema is **already applied** (e.g., created directly in Neon):
-```bash
-make migrate-baseline
-make migrate-status
-```
-
-### 3. Seed Initial Admin Account
-
-Because SABRE uses an invite-only B2B onboarding flow, seed the initial `sabre_internal` organization and staff admin user:
-
-```bash
 make seed
 ```
+*(If your initial `00001` schema was already created manually on Neon, run `make migrate-baseline` first, then `make migrate-up` for `00002_phase3.sql`.)*
 
-### 4. Run the API Server
+### 3. Start the API & Worker
 
 ```bash
 make run-api
+make run-worker
 ```
 
-Verify the server is running:
+To run the optional MPXJ sidecar for Asta `.pp` and MS Project `.mpp` imports:
 ```bash
-curl http://localhost:8080/api/v1/health
+docker compose -f deployments/docker/docker-compose.yml up --build mpxj
 ```
-
----
-
-## Environment Variables
-
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `APP_NAME` | No | `sabree` | Application name |
-| `APP_ENV` | No | `development` | `development` (text logs) or `production` (JSON logs, secure cookies) |
-| `APP_PORT` | No | `8080` | HTTP server port |
-| `GIN_MODE` | No | `debug` | `debug`, `release`, or `test` |
-| `POSTGRES_DSN` | **Yes** | — | PostgreSQL connection string |
-| `JWT_SECRET` | No | — | Secret key for signing tokens |
-| `JWT_ACCESS_TTL` | No | `15m` | Access token lifetime |
-| `JWT_REFRESH_TTL` | No | `168h` | Session lifetime |
-| `RESEND_API_KEY` | No | — | Resend API key (logs emails locally if unset) |
-| `MAIL_FROM` | No | `SABRE <noreply@example.com>` | Sender address (`Name <email@domain>`) |
-| `FRONTEND_URL` | No | `http://localhost:3000` | Frontend base URL used in invite links |
-| `CORS_ALLOWED_ORIGINS` | No | `http://localhost:3000` | Comma-separated allowed CORS origins |
-| `SEED_ADMIN_EMAIL` | No | `admin@sabre.local` | Seeded admin email |
-| `SEED_ADMIN_PASSWORD` | No | `Admin@12345` | Seeded admin password |
-| `SEED_ADMIN_NAME` | No | `SABRE Admin` | Seeded admin full name |
 
 ---
 
@@ -136,9 +116,11 @@ curl http://localhost:8080/api/v1/health
 | Command | Description |
 | --- | --- |
 | `make run-api` | Start the HTTP API server |
-| `make run-worker` | Start the background job worker |
+| `make run-worker` | Start the River background job worker |
 | `make build` | Build `bin/api` and `bin/worker` binaries |
-| `make test` | Run tests with race detector (`go test -v -race ./...`) |
+| `make test` | Run unit & integration tests (`go test -v -race ./...`) |
+| `make check` | Run full vet, race tests, and build (`scripts/check.sh`) |
+| `make backup` | Run compressed DB backup, optional restore test & S3/R2 upload |
 | `make seed` | Seed initial SABRE internal org & admin user |
 | `make migrate-up` | Apply all pending PostgreSQL migrations |
 | `make migrate-down` | Roll back the latest migration |
@@ -146,103 +128,98 @@ curl http://localhost:8080/api/v1/health
 | `make migrate-create name=<name>` | Create a new SQL migration file |
 | `make migrate-baseline` | Mark baseline migration `00001` as applied |
 | `make swagger` | Regenerate OpenAPI docs in `docs/` |
-| `make tidy` | Run `go mod tidy` |
 
 ---
 
 ## API Reference (`/api/v1`)
 
-All API endpoints are versioned under `/api/v1` (with `/api/v2` and deprecation header helpers built into `internal/server/router.go`).
+Protected routes accept either `Authorization: Bearer <token>` or the `sabre_session` HttpOnly cookie.
 
-Protected routes accept either:
-- `Authorization: Bearer <token>` header, or
-- `sabre_session` HttpOnly cookie.
-
-### Response Envelope
-
-```json
-{
-  "success": true,
-  "message": "ok",
-  "data": {},
-  "meta": {
-    "page": 1,
-    "limit": 20,
-    "total": 100,
-    "total_pages": 5
-  }
-}
-```
-
-### System
+### Public & System
 
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/health` | Public | Server & PostgreSQL health check |
-| `GET` | `/api/v1/hello` | Public | Smoke test endpoint |
+| `GET` | `/api/v1/hello` | Public | Smoke test |
+| `POST` | `/api/v1/leads` | Public | Website `/book-a-call` consultation lead submission |
+| `POST` | `/api/v1/webhooks/inbound-email` | Webhook secret | Project inbound email + attachments ingestion |
 
-### Auth & Invitations
-
-| Method | Path | Access | Description |
-| --- | --- | --- | --- |
-| `POST` | `/api/v1/auth/login` | Public | Authenticate and create session (returns token + sets HttpOnly cookie) |
-| `POST` | `/api/v1/auth/accept-invite` | Public | Set password from invite token and activate pending project memberships |
-| `GET` | `/api/v1/auth/me` | Authenticated | Return current authenticated user |
-| `POST` | `/api/v1/auth/logout` | Authenticated | Revoke active session and clear cookie |
-| `POST` | `/api/v1/auth/invite` | Authenticated | Invite a user and send a 48h activation email via Resend |
-
-### Organizations
+### Auth, Users & Organizations
 
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
-| `POST` | `/api/v1/organizations` | SABRE staff | Create an organization |
-| `GET` | `/api/v1/organizations` | Authenticated | Paginated list (all for staff, member orgs for clients) |
-| `GET` | `/api/v1/organizations/:id` | Staff / Org member | Get organization details |
-| `PATCH` | `/api/v1/organizations/:id` | Staff / Org owner | Update organization details |
-| `DELETE` | `/api/v1/organizations/:id` | SABRE staff | Delete an organization |
-| `GET` | `/api/v1/organizations/:id/members` | Staff / Org member | List organization members |
+| `POST` | `/api/v1/auth/login` | Public | Authenticate and create session |
+| `POST` | `/api/v1/auth/accept-invite` | Public | Set password from invite token & activate memberships |
+| `GET` | `/api/v1/auth/me` | Auth | Current session user |
+| `POST` | `/api/v1/auth/logout` | Auth | Revoke session |
+| `POST` | `/api/v1/auth/invite` | Auth | Invite user via Resend email (48h token) |
+| `GET` / `PATCH` | `/api/v1/users/me` | Auth | Get / update current user profile |
+| `PATCH` | `/api/v1/users/me/password` | Auth | Change password |
+| `GET` | `/api/v1/users` | SABRE staff | Paginated user directory |
+| `POST` / `GET` | `/api/v1/organizations` | Staff / Auth | Create / list organizations |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/organizations/:id` | Staff / Owner | Organization details, update, delete |
+| `GET` | `/api/v1/organizations/:id/members` | Staff / Member | List organization members |
+| `GET` / `PATCH` | `/api/v1/leads` / `/:id` | SABRE staff | Manage consultation leads |
 
-### Projects
-
-| Method | Path | Access | Description |
-| --- | --- | --- | --- |
-| `POST` | `/api/v1/projects` | SABRE staff | Create a project under an organization |
-| `GET` | `/api/v1/projects` | Authenticated | Paginated list (`?organization_id=&include_archived=`) |
-| `GET` | `/api/v1/projects/:projectId` | Staff / Active member | Get project details |
-| `PATCH` | `/api/v1/projects/:projectId` | Staff / `client_admin` / `senior_planner` | Update project settings or archive/unarchive |
-| `DELETE` | `/api/v1/projects/:projectId` | SABRE staff | Delete a project |
-| `GET` | `/api/v1/projects/:projectId/members` | Staff / Active member | List project members (`?status=`) |
-| `PATCH` | `/api/v1/projects/:projectId/members/:userId` | Staff / `client_admin` / `senior_planner` | Update member role or status |
-| `GET` | `/api/v1/projects/:projectId/notification-prefs` | Staff / Active member | Get current user's notification preferences |
-| `PATCH` | `/api/v1/projects/:projectId/notification-prefs` | Staff / Active member | Upsert current user's notification preferences |
-
-### Programme Revisions, Gantt & Movement
+### Projects, Notifications & Audit Logs
 
 | Method | Path | Access | Description |
 | --- | --- | --- | --- |
-| `POST` | `/api/v1/projects/:projectId/revisions` | Staff / `senior_planner` / `client_admin` | Create a draft programme revision |
-| `GET` | `/api/v1/projects/:projectId/revisions` | Staff / Active member | Paginated revisions (`?status=`) |
-| `GET` | `/api/v1/projects/:projectId/current-revision` | Staff / Active member | Get current issued revision |
-| `GET` | `/api/v1/projects/:projectId/revisions/:revisionId` | Staff / Active member | Get single revision details |
-| `POST` | `/api/v1/projects/:projectId/revisions/:revisionId/issue` | Staff / `senior_planner` / `client_admin` | Issue revision, supersede previous, update project pointer & compute deltas |
-| `POST` | `/api/v1/projects/:projectId/revisions/:revisionId/wbs` | Staff / `senior_planner` / `client_admin` | Bulk upsert WBS groups |
-| `POST` | `/api/v1/projects/:projectId/revisions/:revisionId/activities` | Staff / `senior_planner` / `client_admin` | Bulk upsert activities & sync revision counts |
-| `POST` | `/api/v1/projects/:projectId/revisions/:revisionId/relationships` | Staff / `senior_planner` / `client_admin` | Bulk upsert CPM activity relationships |
-| `GET` | `/api/v1/projects/:projectId/revisions/:revisionId/gantt` | Staff / Active member | Gantt feed (`?search=&status=&critical=&max_float=`) |
-| `GET` | `/api/v1/projects/:projectId/revisions/:revisionId/driving-path` | Staff / Active member | Ordered driving path activities |
-| `GET` | `/api/v1/projects/:projectId/movement` | Staff / Active member | Activity deltas between revisions (`?from=&to=&only_moved=`) |
-| `GET` | `/api/v1/projects/:projectId/activities/:activityCode/history` | Staff / Active member | Cross-revision history of an activity code |
+| `POST` / `GET` | `/api/v1/projects` | Staff / Auth | Create / list projects |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId` | RBAC | Project details, settings, admin-locked AI limits |
+| `GET` / `PATCH` | `/api/v1/projects/:projectId/members` / `/:userId` | RBAC | Manage project members & access roles |
+| `GET` / `PATCH` | `/api/v1/projects/:projectId/notification-prefs` | Member | Per-project notification preferences |
+| `GET` | `/api/v1/projects/:projectId/ai-usage` | Member | Monthly Sabre Analysis & Deep Analysis usage vs limits |
+| `GET` | `/api/v1/projects/:projectId/audit-logs` | Planner / Admin | Immutable project audit trail |
+| `GET` / `POST` / `PATCH` | `/api/v1/notifications` (`unread-count`, `read-all`, `/:id/read`) | Auth | In-app notifications |
+
+### Programme, CPM Scenarios & Import
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/projects/:projectId/programme/import` | Planner / Admin | Import `.xml`, `.pp`, `.mpp`, or `.xer` into a new revision |
+| `POST` / `GET` | `/api/v1/projects/:projectId/revisions` | Planner / Member | Create / list revisions |
+| `GET` | `/api/v1/projects/:projectId/current-revision` | Member | Current issued revision |
+| `GET` | `/api/v1/projects/:projectId/revisions/:revisionId` | Member | Revision details |
+| `POST` | `/api/v1/projects/:projectId/revisions/:revisionId/issue` | Planner / Admin | Issue revision, supersede previous & compute deltas |
+| `POST` | `/api/v1/projects/:projectId/revisions/:revisionId/{wbs,activities,relationships}` | Planner / Admin | Bulk upsert WBS, activities, CPM links |
+| `GET` | `/api/v1/projects/:projectId/revisions/:revisionId/gantt` | Member | Filtered Gantt payload |
+| `GET` | `/api/v1/projects/:projectId/revisions/:revisionId/driving-path` | Member | Ordered driving path |
+| `GET` | `/api/v1/projects/:projectId/movement` | Member | Revision-to-revision activity movement deltas |
+| `GET` | `/api/v1/projects/:projectId/activities/:activityCode/history` | Member | Cross-revision activity history |
+| `POST` | `/api/v1/projects/:projectId/scenarios/simulate` | Writer | Live non-destructive CPM what-if simulation (optional save) |
+| `POST` / `GET` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId/scenarios` / `/:scenarioId` | RBAC | Saved what-if scenarios |
+
+### Uploads, Evidence, Events, Risks, Review, Reports & Sabre AI
+
+| Method | Path | Access | Description |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/projects/:projectId/uploads/presign` | Uploader | Presigned S3/R2 upload URL (isolated per project) |
+| `GET` | `/api/v1/projects/:projectId/uploads/:uploadId/download-url` | Member | Signed download URL |
+| `POST` / `GET` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId/uploads` | RBAC | Upload registry & processing status |
+| `POST` / `GET` / `DELETE` | `/api/v1/projects/:projectId/evidence` / `evidence-traces` | RBAC | Site evidence (PostgreSQL FTS) & quote traceability |
+| `POST` / `GET` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId/events` (`/:eventId/chronology`, `/activities`) | RBAC | Events register & chronology |
+| `POST` / `GET` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId/risks` (`/:riskId/impacts`, `/history`) | RBAC | Risks & opportunities register |
+| `GET` / `POST` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId/review-proposals` (`review-queue/summary`, `/:proposalId/decision`) | RBAC | Planner review queue (approve/amend/reject/defer/clarify) + audit log |
+| `POST` / `GET` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId/reports` / `/:reportId` | RBAC | Formal reports & lookahead rows |
+| `POST` / `GET` / `DELETE` | `/api/v1/projects/:projectId/analysis/threads` (`/:threadId/messages`) | RBAC | Analysis Q&A history |
+| `POST` / `GET` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId/planner-requests` / `/:requestId` | RBAC | Out-of-cycle planner requests |
+| `POST` | `/api/v1/projects/:projectId/ai/classify` | Writer | Luna document classification |
+| `POST` | `/api/v1/projects/:projectId/ai/ask` | Writer | Sol Sabre Analysis / admin-locked Astra Deep Analysis |
+| `POST` | `/api/v1/projects/:projectId/ai/run-cutoff` | Planner / Admin | Sol facts-only cut-off review pack extraction |
+| `POST` | `/api/v1/projects/:projectId/ai/transcribe` | Writer | Voice note audio transcription |
 
 ---
 
-## Adding a New Feature Module
+## Nightly Backups & Automated Restore Testing
 
-1. Create a folder under `internal/modules/<feature>/` with:
-   - `model.go` — domain structs
-   - `dto.go` — request/response payloads with `binding` tags
-   - `repository.go` — PostgreSQL queries (`pgxpool.Pool`)
-   - `service.go` — business logic returning `apperror` errors
-   - `handler.go` — Gin handlers using `internal/shared/response`
-   - `routes.go` — `RegisterRoutes` method (use `middleware.RequireProjectAccess` for project-scoped routes)
-2. Reuse shared utilities from `pkg/utils/` (`Slugify`, `IsValidUUID`, `GetEnv`, `IsUniqueViolation`, `Parse*Ptr`).
-3. Wire the repository, service, handler, and route registrar inside `internal/app/app.go` under `router.V1(...)`.
+Configure the following GitHub repository secrets to enable [.github/workflows/nightly-backup.yml](.github/workflows/nightly-backup.yml):
+
+- `POSTGRES_DSN`
+- `BACKUP_STORAGE_ENDPOINT`
+- `BACKUP_STORAGE_REGION`
+- `BACKUP_STORAGE_BUCKET`
+- `BACKUP_STORAGE_ACCESS_KEY_ID`
+- `BACKUP_STORAGE_SECRET_ACCESS_KEY`
+
+Every night at `02:00 UTC`, the workflow dumps PostgreSQL in compressed custom format, verifies integrity by restoring into a fresh `pgvector/pgvector:pg16` container, checks core tables, and uploads the dump + SHA-256 checksum to the backup bucket.

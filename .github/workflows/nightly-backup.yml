@@ -1,0 +1,47 @@
+name: Nightly Database Backup & Restore Test
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+jobs:
+  backup-and-restore:
+    runs-on: ubuntu-latest
+
+    services:
+      restore_postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: restore_test_password
+          POSTGRES_DB: sabree_restore_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL 16 client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16 awscli
+
+      - name: Run backup, restore test, and upload
+        env:
+          POSTGRES_DSN: ${{ secrets.POSTGRES_DSN }}
+          RESTORE_TEST_DSN: postgres://postgres:restore_test_password@localhost:5432/sabree_restore_test?sslmode=disable
+          BACKUP_STORAGE_ENDPOINT: ${{ secrets.BACKUP_STORAGE_ENDPOINT }}
+          BACKUP_STORAGE_REGION: ${{ secrets.BACKUP_STORAGE_REGION }}
+          BACKUP_STORAGE_BUCKET: ${{ secrets.BACKUP_STORAGE_BUCKET }}
+          BACKUP_STORAGE_ACCESS_KEY_ID: ${{ secrets.BACKUP_STORAGE_ACCESS_KEY_ID }}
+          BACKUP_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_STORAGE_SECRET_ACCESS_KEY }}
+        run: |
+          chmod +x scripts/backup_and_verify.sh
+          ./scripts/backup_and_verify.sh
