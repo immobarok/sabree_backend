@@ -21,7 +21,7 @@ Production Go backend API & AI platform for **SABRE Construction Planning Intell
 sabree_backend/
 ├── cmd/
 │   ├── api/                        # HTTP API server entry point
-│   ├── worker/                     # River background worker (email & voice transcription)
+│   ├── worker/                     # River background worker (email, voice transcription & scheduled cut-offs)
 │   ├── migrate/                    # Goose migration CLI
 │   └── seed/                       # Initial SABRE internal org & staff admin seeder
 │
@@ -33,26 +33,26 @@ sabree_backend/
 │   ├── server/                     # Versioned Gin router (/api/v1, /api/v2) & HTTP server
 │   ├── middleware/                 # Auth, Project RBAC, CORS, structured logger, X-Request-ID
 │   ├── modules/
-│   │   ├── auth/                   # Login, logout, me, invite & accept-invite
+│   │   ├── auth/                   # Login, logout, me, invite, accept-invite & forgot/reset password
 │   │   ├── user/                   # User profile, password change & staff directory
 │   │   ├── organization/           # Organizations & organization members
-│   │   ├── projects/               # Projects, members, notification prefs & AI usage summary
+│   │   ├── projects/               # Projects, dashboard, members, notification prefs & AI usage summary
 │   │   ├── programme/              # Revisions, import (.xml/.pp/.mpp/.xer), WBS, activities, Gantt, driving path & movement
 │   │   ├── events/                 # Project events, chronology & activity links
 │   │   ├── risks/                  # Risks & opportunities, activity impacts & history
 │   │   ├── evidence/               # Presigned R2/S3 uploads, site evidence (FTS) & evidence traces
-│   │   ├── inbound/                # Project inbound email webhook & attachment ingestion
+│   │   ├── inbound/                # Project inbound email webhook, attachment storage & auto voice transcription
 │   │   ├── review/                 # AI planner review queue (approve/amend/reject/defer/clarify) + audit trail
 │   │   ├── scenarios/              # What-if CPM scenarios & live non-destructive simulation
-│   │   ├── reports/                # Formal reports & lookahead rows
+│   │   ├── reports/                # Formal reports, lookahead rows & Excel (.xlsx) export
 │   │   ├── analysis/               # SABRE Analysis Q&A threads & out-of-cycle planner requests
-│   │   ├── sabreai/                # Sol/Luna/Astra AI endpoints, usage guard & cut-off review pack
+│   │   ├── sabreai/                # Sol/Luna/Astra AI endpoints, live CPM Q&A, usage guard & cut-off review pack
 │   │   ├── notifications/          # In-app notifications & project audit logs
 │   │   ├── leads/                  # Public /book-a-call consultation leads
 │   │   ├── health/                 # Health & DB readiness check
 │   │   └── hello/                  # Smoke test endpoint
 │   ├── infrastructure/             # postgres, storage (S3/R2), mailer, ai, parser, queue, excel
-│   ├── jobs/                       # River workers (send_email, transcribe_audio)
+│   ├── jobs/                       # River workers (send_email, transcribe_audio, scheduled_cutoff)
 │   └── shared/                     # apperror, logger, pagination, response, validator
 │
 ├── services/
@@ -128,6 +128,23 @@ docker compose -f deployments/docker/docker-compose.yml up --build mpxj
 | `make migrate-create name=<name>` | Create a new SQL migration file |
 | `make migrate-baseline` | Mark baseline migration `00001` as applied |
 | `make swagger` | Regenerate OpenAPI docs in `docs/` |
+| `make tidy` | Run `go mod tidy` |
+
+---
+
+## Environment Variables
+
+See [.env.example](.env.example) for the complete template:
+
+| Group | Variables |
+| --- | --- |
+| **App & CORS** | `APP_NAME`, `APP_ENV`, `APP_PORT`, `GIN_MODE`, `CORS_ALLOWED_ORIGINS` |
+| **Database** | `POSTGRES_DSN` *(required; use `sslmode=require` on Neon)* |
+| **Auth & Seed** | `JWT_SECRET`, `JWT_ACCESS_TTL`, `JWT_REFRESH_TTL`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_ADMIN_NAME` |
+| **Email & Inbound** | `RESEND_API_KEY`, `MAIL_FROM`, `FRONTEND_URL`, `INBOUND_WEBHOOK_SECRET` |
+| **Object Storage (R2 / S3)** | `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY` |
+| **AI Models** | `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL_SOL`, `AI_MODEL_LUNA`, `AI_MODEL_ASTRA`, `AI_MODEL_TRANSCRIBE` |
+| **Programme Parser** | `MPXJ_PARSER_URL` *(for `.pp`, `.mpp`, `.xer`; `.xml` parses natively in Go)* |
 
 ---
 
@@ -142,7 +159,7 @@ Protected routes accept either `Authorization: Bearer <token>` or the `sabre_ses
 | `GET` | `/api/v1/health` | Public | Server & PostgreSQL health check |
 | `GET` | `/api/v1/hello` | Public | Smoke test |
 | `POST` | `/api/v1/leads` | Public | Website `/book-a-call` consultation lead submission |
-| `POST` | `/api/v1/webhooks/inbound-email` | Webhook secret | Project inbound email + attachments ingestion |
+| `POST` | `/api/v1/webhooks/inbound-email` | Webhook secret | Project inbound email, attachment upload & auto voice-note transcription enqueue |
 
 ### Auth, Users & Organizations
 
@@ -208,8 +225,8 @@ Protected routes accept either `Authorization: Bearer <token>` or the `sabre_ses
 | `POST` / `GET` / `DELETE` | `/api/v1/projects/:projectId/analysis/threads` (`/:threadId/messages`) | RBAC | Analysis Q&A history |
 | `POST` / `GET` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId/planner-requests` / `/:requestId` | RBAC | Out-of-cycle planner requests |
 | `POST` | `/api/v1/projects/:projectId/ai/classify` | Writer | Luna document classification |
-| `POST` | `/api/v1/projects/:projectId/ai/ask` | Writer | Sol Sabre Analysis / admin-locked Astra Deep Analysis |
-| `POST` | `/api/v1/projects/:projectId/ai/run-cutoff` | Planner / Admin | Sol facts-only cut-off review pack extraction |
+| `POST` | `/api/v1/projects/:projectId/ai/ask` | Writer | Sol Sabre Analysis / admin-locked Astra Deep Analysis with live CPM engine context |
+| `POST` | `/api/v1/projects/:projectId/ai/run-cutoff` | Planner / Admin | Sol facts-only cut-off review pack (proposals, events, risks/opportunities, traces & clarifications) |
 | `POST` | `/api/v1/projects/:projectId/ai/transcribe` | Writer | Voice note audio transcription |
 
 ---
