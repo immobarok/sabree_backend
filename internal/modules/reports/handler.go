@@ -1,6 +1,9 @@
 package reports
 
 import (
+	"fmt"
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 
 	"sabree/internal/middleware"
@@ -90,4 +93,15 @@ func (h *Handler) Delete(c *gin.Context) {
 	}
 
 	response.NoContent(c)
+}
+
+func (h *Handler) ExportXLSX(c *gin.Context) {
+	filename, buf, err := h.svc.ExportXLSX(c.Request.Context(), c.Param("projectId"), c.Param("reportId"))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	c.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buf.Bytes())
 }

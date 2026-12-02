@@ -36,6 +36,51 @@ type AIUsageSummary struct {
 	MonthlyDeepAnalysisUsed  int    `json:"monthly_deep_analysis_used"`
 }
 
+type DashboardRevision struct {
+	ID                     string  `json:"id"`
+	Code                   string  `json:"code"`
+	RevisionNumber         int     `json:"revision_number"`
+	DataDate               string  `json:"data_date"`
+	ContractCompletionDate string  `json:"contract_completion_date"`
+	ForecastCompletionDate string  `json:"forecast_completion_date"`
+	VarianceVsPrevDays     int     `json:"variance_vs_prev_days"`
+	VarianceVsContractDays int     `json:"variance_vs_contract_days"`
+	DrivingPathFloatDays   int     `json:"driving_path_float_days"`
+	OverallProgressPct     float64 `json:"overall_progress_pct"`
+	MilestonesTotal        int     `json:"milestones_total"`
+	MilestonesCompleted    int     `json:"milestones_completed"`
+	ActivitiesTotal        int     `json:"activities_total"`
+	ActivitiesMovedCount   int     `json:"activities_moved_count"`
+}
+
+type DashboardDrivingStep struct {
+	ActivityCode    string  `json:"activity_code"`
+	Name            string  `json:"name"`
+	SubLocation     *string `json:"sub_location,omitempty"`
+	ForecastFinish  string  `json:"forecast_finish"`
+	TotalFloatDays  int     `json:"total_float_days"`
+	DrivingPathStep *int16  `json:"driving_path_step,omitempty"`
+}
+
+type DashboardCounts struct {
+	OpenEvents              int64 `json:"open_events"`
+	OpenRisks               int64 `json:"open_risks"`
+	HighSeverityRisks       int64 `json:"high_severity_risks"`
+	PendingProposalsReady   int64 `json:"pending_proposals_ready"`
+	PendingProposalsReview  int64 `json:"pending_proposals_review"`
+	PendingProposalsMissing int64 `json:"pending_proposals_missing"`
+	OpenPlannerRequests     int64 `json:"open_planner_requests"`
+	UnreadNotifications     int64 `json:"unread_notifications"`
+}
+
+type DashboardSummary struct {
+	Project         *Project               `json:"project"`
+	CurrentRevision *DashboardRevision     `json:"current_revision,omitempty"`
+	DrivingPath     []DashboardDrivingStep `json:"driving_path"`
+	Counts          DashboardCounts        `json:"counts"`
+	AIUsage         *AIUsageSummary        `json:"ai_usage"`
+}
+
 type Member struct {
 	ProjectID    string     `json:"project_id"`
 	UserID       string     `json:"user_id"`

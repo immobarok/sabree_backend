@@ -1,11 +1,13 @@
 package reports
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"strings"
 	"time"
 
+	"sabree/internal/infrastructure/excel"
 	"sabree/internal/middleware"
 	"sabree/internal/shared/apperror"
 	"sabree/internal/shared/pagination"
@@ -136,4 +138,34 @@ func (s *Service) Delete(ctx context.Context, projectID, reportID string) error 
 		return apperror.NotFound("report not found")
 	}
 	return nil
+}
+
+func (s *Service) ExportXLSX(ctx context.Context, projectID, reportID string) (string, *bytes.Buffer, error) {
+	detail, err := s.GetByID(ctx, projectID, reportID)
+	if err != nil {
+		return "", nil, err
+	}
+
+	headers := []string{"Activity Code", "Activity Name", "Start Date", "Finish Date", "Sort Order"}
+	rows := make([][]any, 0, len(detail.LookaheadRows))
+	for _, lr := range detail.LookaheadRows {
+		rows = append(rows, []any{
+			lr.ActivityCode,
+			lr.ActivityName,
+			lr.StartDate,
+			lr.FinishDate,
+			lr.SortOrder,
+		})
+	}
+
+	buf, err := excel.ExportSheet("Lookahead", headers, rows)
+	if err != nil {
+		return "", nil, apperror.Internal(err)
+	}
+
+	filename := utils.Slugify(detail.Report.Code)
+	if filename == "" {
+		filename = "report"
+	}
+	return filename + ".xlsx", buf, nil
 }

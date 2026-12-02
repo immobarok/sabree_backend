@@ -13,6 +13,7 @@ func (h *Handler) RegisterRoutes(authMW gin.HandlerFunc, resolveRole middleware.
 
 		group.GET("", h.List)
 		group.GET("/:reportId", h.GetByID)
+		group.GET("/:reportId/export.xlsx", h.ExportXLSX)
 
 		planner := group.Group("")
 		planner.Use(middleware.RequireProjectAccess(resolveRole, "senior_planner", "client_admin"))

@@ -150,6 +150,8 @@ Protected routes accept either `Authorization: Bearer <token>` or the `sabre_ses
 | --- | --- | --- | --- |
 | `POST` | `/api/v1/auth/login` | Public | Authenticate and create session |
 | `POST` | `/api/v1/auth/accept-invite` | Public | Set password from invite token & activate memberships |
+| `POST` | `/api/v1/auth/forgot-password` | Public | Send 1-hour password reset email via Resend |
+| `POST` | `/api/v1/auth/reset-password` | Public | Reset password & revoke active sessions |
 | `GET` | `/api/v1/auth/me` | Auth | Current session user |
 | `POST` | `/api/v1/auth/logout` | Auth | Revoke session |
 | `POST` | `/api/v1/auth/invite` | Auth | Invite user via Resend email (48h token) |
@@ -170,6 +172,7 @@ Protected routes accept either `Authorization: Bearer <token>` or the `sabre_ses
 | `GET` / `PATCH` | `/api/v1/projects/:projectId/members` / `/:userId` | RBAC | Manage project members & access roles |
 | `GET` / `PATCH` | `/api/v1/projects/:projectId/notification-prefs` | Member | Per-project notification preferences |
 | `GET` | `/api/v1/projects/:projectId/ai-usage` | Member | Monthly Sabre Analysis & Deep Analysis usage vs limits |
+| `GET` | `/api/v1/projects/:projectId/dashboard` | Member | Aggregated dashboard KPIs, driving path, counts & AI usage |
 | `GET` | `/api/v1/projects/:projectId/audit-logs` | Planner / Admin | Immutable project audit trail |
 | `GET` / `POST` / `PATCH` | `/api/v1/notifications` (`unread-count`, `read-all`, `/:id/read`) | Auth | In-app notifications |
 
@@ -201,7 +204,7 @@ Protected routes accept either `Authorization: Bearer <token>` or the `sabre_ses
 | `POST` / `GET` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId/events` (`/:eventId/chronology`, `/activities`) | RBAC | Events register & chronology |
 | `POST` / `GET` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId/risks` (`/:riskId/impacts`, `/history`) | RBAC | Risks & opportunities register |
 | `GET` / `POST` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId/review-proposals` (`review-queue/summary`, `/:proposalId/decision`) | RBAC | Planner review queue (approve/amend/reject/defer/clarify) + audit log |
-| `POST` / `GET` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId/reports` / `/:reportId` | RBAC | Formal reports & lookahead rows |
+| `POST` / `GET` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId/reports` (`/:reportId`, `/:reportId/export.xlsx`) | RBAC | Formal reports, lookahead rows & Excel `.xlsx` download |
 | `POST` / `GET` / `DELETE` | `/api/v1/projects/:projectId/analysis/threads` (`/:threadId/messages`) | RBAC | Analysis Q&A history |
 | `POST` / `GET` / `PATCH` / `DELETE` | `/api/v1/projects/:projectId/planner-requests` / `/:requestId` | RBAC | Out-of-cycle planner requests |
 | `POST` | `/api/v1/projects/:projectId/ai/classify` | Writer | Luna document classification |

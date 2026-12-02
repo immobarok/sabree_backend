@@ -19,5 +19,6 @@ func (h *Handler) RegisterRoutes(authMW gin.HandlerFunc) func(rg *gin.RouterGrou
 		group.GET("/:projectId/notification-prefs", h.GetNotificationPrefs)
 		group.PATCH("/:projectId/notification-prefs", h.UpdateNotificationPrefs)
 		group.GET("/:projectId/ai-usage", h.GetAIUsage)
+		group.GET("/:projectId/dashboard", h.GetDashboard)
 	}
 }

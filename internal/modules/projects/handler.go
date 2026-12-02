@@ -208,3 +208,19 @@ func (h *Handler) GetAIUsage(c *gin.Context) {
 
 	response.OK(c, "ok", summary)
 }
+
+func (h *Handler) GetDashboard(c *gin.Context) {
+	actor, ok := middleware.CurrentUser(c)
+	if !ok {
+		response.Error(c, apperror.Unauthorized("unauthorized"))
+		return
+	}
+
+	dash, err := h.svc.GetDashboard(c.Request.Context(), c.Param("projectId"), actor)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, "ok", dash)
+}

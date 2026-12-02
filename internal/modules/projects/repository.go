@@ -635,6 +635,131 @@ func (r *Repository) GetAIUsageSummary(ctx context.Context, projectID string) (*
 	return &s, nil
 }
 
+func (r *Repository) GetDashboard(ctx context.Context, projectID, userID string) (*DashboardSummary, error) {
+	project, err := r.FindByID(ctx, projectID)
+	if err != nil || project == nil {
+		return nil, err
+	}
+
+	aiUsage, err := r.GetAIUsageSummary(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+
+	var counts DashboardCounts
+	err = r.db.QueryRow(ctx, `
+		SELECT
+			(SELECT count(*) FROM project_events WHERE project_id = $1 AND status = 'open'),
+			(SELECT count(*) FROM risks_and_opportunities WHERE project_id = $1 AND status <> 'closed'),
+			(SELECT count(*) FROM risks_and_opportunities WHERE project_id = $1 AND status <> 'closed' AND severity = 'high'),
+			(SELECT count(*) FROM review_proposals WHERE project_id = $1 AND approval_state = 'pending' AND category = 'ready'),
+			(SELECT count(*) FROM review_proposals WHERE project_id = $1 AND approval_state = 'pending' AND category = 'review'),
+			(SELECT count(*) FROM review_proposals WHERE project_id = $1 AND approval_state = 'pending' AND category = 'missing'),
+			(SELECT count(*) FROM planner_requests WHERE project_id = $1 AND status IN ('open', 'in_review')),
+			(SELECT count(*) FROM notifications WHERE user_id = $2 AND read_at IS NULL)
+	`, projectID, userID).Scan(
+		&counts.OpenEvents,
+		&counts.OpenRisks,
+		&counts.HighSeverityRisks,
+		&counts.PendingProposalsReady,
+		&counts.PendingProposalsReview,
+		&counts.PendingProposalsMissing,
+		&counts.OpenPlannerRequests,
+		&counts.UnreadNotifications,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	var currentRev *DashboardRevision
+	drivingPath := make([]DashboardDrivingStep, 0)
+
+	var rev DashboardRevision
+	err = r.db.QueryRow(ctx, `
+		SELECT
+			id,
+			code,
+			revision_number,
+			to_char(data_date, 'YYYY-MM-DD'),
+			to_char(contract_completion_date, 'YYYY-MM-DD'),
+			to_char(forecast_completion_date, 'YYYY-MM-DD'),
+			variance_vs_prev_days,
+			variance_vs_contract_days,
+			driving_path_float_days,
+			overall_progress_pct,
+			milestones_total,
+			milestones_completed,
+			activities_total,
+			activities_moved_count
+		FROM programme_revisions
+		WHERE project_id = $1 AND is_current = true
+		LIMIT 1
+	`, projectID).Scan(
+		&rev.ID,
+		&rev.Code,
+		&rev.RevisionNumber,
+		&rev.DataDate,
+		&rev.ContractCompletionDate,
+		&rev.ForecastCompletionDate,
+		&rev.VarianceVsPrevDays,
+		&rev.VarianceVsContractDays,
+		&rev.DrivingPathFloatDays,
+		&rev.OverallProgressPct,
+		&rev.MilestonesTotal,
+		&rev.MilestonesCompleted,
+		&rev.ActivitiesTotal,
+		&rev.ActivitiesMovedCount,
+	)
+	if err == nil {
+		currentRev = &rev
+		rows, qErr := r.db.Query(ctx, `
+			SELECT
+				activity_code,
+				name,
+				sub_location,
+				to_char(forecast_finish, 'YYYY-MM-DD'),
+				total_float_days,
+				driving_path_step
+			FROM programme_activities
+			WHERE revision_id = $1 AND is_driving_path = true
+			ORDER BY driving_path_step ASC NULLS LAST, sort_order ASC
+			LIMIT 15
+		`, rev.ID)
+		if qErr != nil {
+			return nil, qErr
+		}
+		defer rows.Close()
+
+		for rows.Next() {
+			var step DashboardDrivingStep
+			if sErr := rows.Scan(
+				&step.ActivityCode,
+				&step.Name,
+				&step.SubLocation,
+				&step.ForecastFinish,
+				&step.TotalFloatDays,
+				&step.DrivingPathStep,
+			); sErr != nil {
+				return nil, sErr
+			}
+			drivingPath = append(drivingPath, step)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+
+	return &DashboardSummary{
+		Project:         project,
+		CurrentRevision: currentRev,
+		DrivingPath:     drivingPath,
+		Counts:          counts,
+		AIUsage:         aiUsage,
+	}, nil
+}
+
 func mapPgError(err error) error {
 	switch {
 	case utils.IsUniqueViolation(err):

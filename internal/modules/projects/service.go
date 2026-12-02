@@ -264,6 +264,25 @@ func (s *Service) GetAIUsage(ctx context.Context, projectID string, actor *middl
 	return summary, nil
 }
 
+func (s *Service) GetDashboard(ctx context.Context, projectID string, actor *middleware.AuthClaims) (*DashboardSummary, error) {
+	if !utils.IsValidUUID(projectID) {
+		return nil, apperror.BadRequest("invalid project id")
+	}
+
+	if err := s.requireProjectAccess(ctx, projectID, actor, false); err != nil {
+		return nil, err
+	}
+
+	dash, err := s.repo.GetDashboard(ctx, projectID, actor.UserID)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	if dash == nil {
+		return nil, apperror.NotFound("project not found")
+	}
+	return dash, nil
+}
+
 func (s *Service) requireProjectAccess(ctx context.Context, projectID string, actor *middleware.AuthClaims, requireAdmin bool) error {
 	if actor.IsSabreStaff {
 		return nil
