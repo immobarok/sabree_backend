@@ -7,18 +7,63 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
+	"sabree/internal/infrastructure/storage"
 	"sabree/internal/middleware"
 	"sabree/internal/shared/apperror"
 	"sabree/internal/shared/pagination"
 	"sabree/pkg/utils"
 )
 
+const presignTTL = 15 * time.Minute
+
 type Service struct {
-	repo *Repository
+	repo  *Repository
+	store storage.Store
 }
 
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
+func NewService(repo *Repository, store storage.Store) *Service {
+	return &Service{repo: repo, store: store}
+}
+
+func (s *Service) PresignUpload(projectID string, req PresignUploadRequest) (*PresignUploadResponse, error) {
+	if s.store == nil || !s.store.IsConfigured() {
+		return nil, apperror.New(503, "object storage is not configured")
+	}
+
+	key := s.store.ProjectFileKey(projectID, uuid.NewString(), req.OriginalFilename)
+	uploadURL, err := s.store.PresignPut(key, strings.TrimSpace(req.MimeType), presignTTL)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+
+	return &PresignUploadResponse{
+		StorageKey:       key,
+		UploadURL:        uploadURL,
+		ExpiresInSeconds: int(presignTTL.Seconds()),
+	}, nil
+}
+
+func (s *Service) GetDownloadURL(ctx context.Context, projectID, uploadID string) (*DownloadURLResponse, error) {
+	if s.store == nil || !s.store.IsConfigured() {
+		return nil, apperror.New(503, "object storage is not configured")
+	}
+
+	upload, err := s.GetUpload(ctx, projectID, uploadID)
+	if err != nil {
+		return nil, err
+	}
+
+	downloadURL, err := s.store.PresignGet(upload.StorageKey, presignTTL)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+
+	return &DownloadURLResponse{
+		DownloadURL:      downloadURL,
+		ExpiresInSeconds: int(presignTTL.Seconds()),
+	}, nil
 }
 
 func (s *Service) CreateUpload(ctx context.Context, projectID string, req CreateUploadRequest, actor *middleware.AuthClaims) (*FileUpload, error) {

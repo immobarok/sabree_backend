@@ -11,6 +11,7 @@ import (
 	"sabree/internal/config"
 	"sabree/internal/infrastructure/database/postgres"
 	"sabree/internal/infrastructure/mailer"
+	"sabree/internal/infrastructure/storage"
 	"sabree/internal/middleware"
 	"sabree/internal/modules/analysis"
 	"sabree/internal/modules/auth"
@@ -18,6 +19,7 @@ import (
 	"sabree/internal/modules/evidence"
 	"sabree/internal/modules/health"
 	"sabree/internal/modules/hello"
+	"sabree/internal/modules/inbound"
 	"sabree/internal/modules/leads"
 	"sabree/internal/modules/notifications"
 	"sabree/internal/modules/organization"
@@ -57,6 +59,13 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	)
 
 	mail := mailer.New(cfg.ResendAPIKey, cfg.MailFrom, log)
+	store := storage.NewS3Store(
+		cfg.StorageEndpoint,
+		cfg.StorageRegion,
+		cfg.StorageBucket,
+		cfg.StorageAccessKeyID,
+		cfg.StorageSecretAccessKey,
+	)
 
 	authRepo := auth.NewRepository(pg)
 	authSvc := auth.NewService(authRepo, mail, cfg.FrontendURL, cfg.JWTRefreshTTL)
@@ -88,8 +97,12 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	riskHandler := risks.NewHandler(riskSvc)
 
 	evidenceRepo := evidence.NewRepository(pg)
-	evidenceSvc := evidence.NewService(evidenceRepo)
+	evidenceSvc := evidence.NewService(evidenceRepo, store)
 	evidenceHandler := evidence.NewHandler(evidenceSvc)
+
+	inboundRepo := inbound.NewRepository(pg)
+	inboundSvc := inbound.NewService(inboundRepo, store)
+	inboundHandler := inbound.NewHandler(inboundSvc, cfg.InboundWebhookSecret)
 
 	reviewRepo := review.NewRepository(pg)
 	reviewSvc := review.NewService(reviewRepo)
@@ -134,6 +147,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		analysisHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
 		notifHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
 		leadHandler.RegisterRoutes(authMW),
+		inboundHandler.RegisterRoutes,
 	)
 
 	srv := server.New(cfg.Addr(), router.Engine())

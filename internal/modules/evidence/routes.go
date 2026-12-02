@@ -13,12 +13,14 @@ func (h *Handler) RegisterRoutes(authMW gin.HandlerFunc, resolveRole middleware.
 
 		group.GET("/uploads", h.ListUploads)
 		group.GET("/uploads/:uploadId", h.GetUpload)
+		group.GET("/uploads/:uploadId/download-url", h.GetDownloadURL)
 		group.GET("/evidence", h.ListEvidence)
 		group.GET("/evidence/:evidenceId", h.GetEvidence)
 		group.GET("/evidence-traces", h.ListTraces)
 
 		uploader := group.Group("")
 		uploader.Use(middleware.RequireProjectAccess(resolveRole, "senior_planner", "client_admin", "can_ask_and_review", "uploads_only"))
+		uploader.POST("/uploads/presign", h.PresignUpload)
 		uploader.POST("/uploads", h.CreateUpload)
 
 		writer := group.Group("")

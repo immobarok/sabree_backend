@@ -6,7 +6,8 @@ import (
 	"log"
 	"os"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/joho/godotenv"
 	"github.com/pressly/goose/v3"
 )
@@ -37,10 +38,13 @@ func main() {
 		log.Fatal("POSTGRES_DSN is not set")
 	}
 
-	db, err := sql.Open("pgx", dsn)
+	connCfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		log.Fatal(err)
 	}
+	connCfg.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+
+	db := stdlib.OpenDB(*connCfg)
 	defer db.Close()
 
 	if err := db.Ping(); err != nil {

@@ -18,6 +18,32 @@ func NewHandler(svc *Service) *Handler {
 	return &Handler{svc: svc}
 }
 
+func (h *Handler) PresignUpload(c *gin.Context) {
+	var req PresignUploadRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	res, err := h.svc.PresignUpload(c.Param("projectId"), req)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, "presigned upload url created", res)
+}
+
+func (h *Handler) GetDownloadURL(c *gin.Context) {
+	res, err := h.svc.GetDownloadURL(c.Request.Context(), c.Param("projectId"), c.Param("uploadId"))
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, "ok", res)
+}
+
 func (h *Handler) CreateUpload(c *gin.Context) {
 	actor, ok := middleware.CurrentUser(c)
 	if !ok {

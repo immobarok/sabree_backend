@@ -2,6 +2,24 @@ package evidence
 
 import "encoding/json"
 
+type PresignUploadRequest struct {
+	Category         string `json:"category" binding:"required,oneof=programme site_diary email photo voice_note report document drawing markup chronex other"`
+	OriginalFilename string `json:"original_filename" binding:"required,min=1,max=255"`
+	MimeType         string `json:"mime_type" binding:"required,min=1,max=120"`
+	FileSizeBytes    int64  `json:"file_size_bytes" binding:"gte=0"`
+}
+
+type PresignUploadResponse struct {
+	StorageKey       string `json:"storage_key"`
+	UploadURL        string `json:"upload_url"`
+	ExpiresInSeconds int    `json:"expires_in_seconds"`
+}
+
+type DownloadURLResponse struct {
+	DownloadURL      string `json:"download_url"`
+	ExpiresInSeconds int    `json:"expires_in_seconds"`
+}
+
 type CreateUploadRequest struct {
 	UploaderLabel    *string `json:"uploader_label" binding:"omitempty,max=160"`
 	Category         string  `json:"category" binding:"required,oneof=programme site_diary email photo voice_note report document drawing markup chronex other"`
