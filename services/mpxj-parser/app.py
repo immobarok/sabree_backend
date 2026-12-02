@@ -1,40 +1,54 @@
 import os
 import tempfile
 from datetime import date
-import jpype
-import mpxj
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from typing import Any
+
+import jpype  # type: ignore[import-not-found]
+import mpxj  # type: ignore[import-not-found]  # noqa: F401
+from fastapi import FastAPI, File, HTTPException, UploadFile  # type: ignore[import-not-found]
 
 app = FastAPI(title="SABRE MPXJ Parser")
 
 if not jpype.isJVMStarted():
     jpype.startJVM()
 
-from org.mpxj.reader import UniversalProjectReader
-from org.mpxj import TimeUnit
+UniversalProjectReader = jpype.JClass("org.mpxj.reader.UniversalProjectReader")
+TimeUnit = jpype.JClass("org.mpxj.TimeUnit")
 
 
-def fmt_date(dt):
+def fmt_date(dt: Any) -> str | None:
     if dt is None:
         return None
     s = str(dt)
     return s[:10] if len(s) >= 10 else None
 
 
-def to_days(duration):
+def to_days(duration: Any, defaults: Any) -> int:
     if duration is None:
         return 0
-    converted = duration.convertUnits(TimeUnit.DAYS, None)
+    converted = duration.convertUnits(TimeUnit.DAYS, defaults)
+    if converted is None:
+        return 0
     return int(round(float(converted.getDuration())))
 
 
+def get_related_task(rel: Any) -> Any:
+    target_fn = getattr(rel, "getTargetTask", None)
+    if callable(target_fn):
+        return target_fn()
+    pred_fn = getattr(rel, "getPredecessorTask", None)
+    if callable(pred_fn):
+        return pred_fn()
+    return None
+
+
 @app.get("/health")
-def health():
+def health() -> dict[str, str]:
     return {"status": "healthy"}
 
 
 @app.post("/parse")
-async def parse_programme(file: UploadFile = File(...)):
+async def parse_programme(file: UploadFile = File(...)) -> dict[str, Any]:
     suffix = os.path.splitext(file.filename or "")[1].lower()
     if suffix not in {".pp", ".mpp", ".xml", ".xer"}:
         raise HTTPException(status_code=400, detail="Unsupported file format")
@@ -52,15 +66,18 @@ async def parse_programme(file: UploadFile = File(...)):
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
 
+    if project is None:
+        raise HTTPException(status_code=422, detail="Could not read programme file")
+
     props = project.getProjectProperties()
     today = date.today().isoformat()
     data_date = fmt_date(props.getStatusDate()) or fmt_date(props.getStartDate()) or today
     finish_date = fmt_date(props.getFinishDate()) or data_date
 
-    wbs_groups = []
-    activities = []
-    relationships = []
-    uid_to_code = {}
+    wbs_groups: list[dict[str, Any]] = []
+    activities: list[dict[str, Any]] = []
+    relationships: list[dict[str, Any]] = []
+    uid_to_code: dict[int, str] = {}
 
     tasks = list(project.getTasks())
     for task in tasks:
@@ -103,8 +120,8 @@ async def parse_programme(file: UploadFile = File(...)):
         if parent is not None and parent.getUniqueID() and int(parent.getUniqueID()) != 0:
             wbs_code = str(parent.getWBS() or f"WBS-{parent.getUniqueID()}").strip()
 
-        total_float = to_days(task.getTotalSlack())
-        free_float = to_days(task.getFreeSlack())
+        total_float = to_days(task.getTotalSlack(), props)
+        free_float = to_days(task.getFreeSlack(), props)
         is_critical = bool(task.getCritical()) or total_float <= 0
         actual_start = fmt_date(task.getActualStart())
         actual_finish = fmt_date(task.getActualFinish())
@@ -116,6 +133,9 @@ async def parse_programme(file: UploadFile = File(...)):
             status = "critical"
         elif pct > 0 or actual_start:
             status = "on_track"
+
+        if finish > finish_date:
+            finish_date = finish
 
         activities.append({
             "wbs_code": wbs_code,
@@ -129,8 +149,8 @@ async def parse_programme(file: UploadFile = File(...)):
             "actual_finish": actual_finish,
             "forecast_start": start,
             "forecast_finish": finish,
-            "original_duration_days": max(0, to_days(task.getDuration())),
-            "remaining_duration_days": max(0, to_days(task.getRemainingDuration())),
+            "original_duration_days": max(0, to_days(task.getDuration(), props)),
+            "remaining_duration_days": max(0, to_days(task.getRemainingDuration(), props)),
             "total_float_days": total_float,
             "free_float_days": free_float,
             "progress_pct": max(0.0, min(100.0, pct)),
@@ -139,7 +159,7 @@ async def parse_programme(file: UploadFile = File(...)):
         })
 
         for rel in list(task.getPredecessors() or []):
-            pred_task = rel.getPredecessorTask()
+            pred_task = get_related_task(rel)
             if pred_task is None or pred_task.getUniqueID() is None:
                 continue
             pred_code = uid_to_code.get(int(pred_task.getUniqueID()))
@@ -152,7 +172,7 @@ async def parse_programme(file: UploadFile = File(...)):
                 "predecessor_code": pred_code,
                 "successor_code": code,
                 "link_type": rel_type,
-                "lag_days": to_days(rel.getLag()),
+                "lag_days": to_days(rel.getLag(), props),
             })
 
     return {
