@@ -36,6 +36,7 @@ type Config struct {
 	AIModelLuna            string
 	AIModelAstra           string
 	AIModelTranscribe      string
+	MPXJParserURL          string
 }
 
 func Load() (*Config, error) {
@@ -66,6 +67,7 @@ func Load() (*Config, error) {
 		AIModelLuna:            utils.GetEnv("AI_MODEL_LUNA", "gpt-4.1-mini"),
 		AIModelAstra:           utils.GetEnv("AI_MODEL_ASTRA", "o3"),
 		AIModelTranscribe:      utils.GetEnv("AI_MODEL_TRANSCRIBE", "whisper-1"),
+		MPXJParserURL:          strings.TrimRight(os.Getenv("MPXJ_PARSER_URL"), "/"),
 	}
 
 	if cfg.PostgresDSN == "" {

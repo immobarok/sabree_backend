@@ -85,3 +85,18 @@ type GanttFilter struct {
 	Critical *bool
 	MaxFloat *int
 }
+
+type ImportRevisionMeta struct {
+	Code               string
+	RevisionNumber     int
+	Title              string
+	PreviousRevisionID *string
+	AutoIssue          bool
+}
+
+type ImportRevisionResponse struct {
+	Revision           *Revision `json:"revision"`
+	WBSCount           int       `json:"wbs_count"`
+	ActivitiesCount    int       `json:"activities_count"`
+	RelationshipsCount int       `json:"relationships_count"`
+}

@@ -22,6 +22,7 @@ func (h *Handler) RegisterRoutes(authMW gin.HandlerFunc, resolveRole middleware.
 		planner := group.Group("")
 		planner.Use(middleware.RequireProjectAccess(resolveRole, "senior_planner", "client_admin"))
 		planner.POST("/revisions", h.CreateRevision)
+		planner.POST("/programme/import", h.ImportRevision)
 		planner.POST("/revisions/:revisionId/issue", h.IssueRevision)
 		planner.POST("/revisions/:revisionId/wbs", h.UpsertWBS)
 		planner.POST("/revisions/:revisionId/activities", h.UpsertActivities)

@@ -10,6 +10,13 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  mpxj:
+    build:
+      context: ../../services/mpxj-parser
+      dockerfile: Dockerfile
+    ports:
+      - "8090:8090"
+
   api:
     build:
       context: ../..
@@ -19,10 +26,12 @@ services:
     environment:
       APP_PORT: 8080
       GIN_MODE: release
+      MPXJ_PARSER_URL: http://mpxj:8090
     ports:
       - "8080:8080"
     depends_on:
       - postgres
+      - mpxj
 
 volumes:
   pgdata:

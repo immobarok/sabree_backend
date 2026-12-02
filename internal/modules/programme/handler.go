@@ -1,6 +1,8 @@
 package programme
 
 import (
+	"io"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -202,4 +204,53 @@ func (h *Handler) GetActivityHistory(c *gin.Context) {
 	}
 
 	response.OK(c, "ok", items)
+}
+
+func (h *Handler) ImportRevision(c *gin.Context) {
+	actor, ok := middleware.CurrentUser(c)
+	if !ok {
+		response.Error(c, apperror.Unauthorized("unauthorized"))
+		return
+	}
+
+	fh, err := c.FormFile("file")
+	if err != nil {
+		response.Error(c, apperror.BadRequest("programme file is required"))
+		return
+	}
+
+	f, err := fh.Open()
+	if err != nil {
+		response.Error(c, apperror.Internal(err))
+		return
+	}
+	defer f.Close()
+
+	fileBytes, err := io.ReadAll(io.LimitReader(f, 50*1024*1024))
+	if err != nil {
+		response.Error(c, apperror.Internal(err))
+		return
+	}
+
+	revNum, err := strconv.Atoi(strings.TrimSpace(c.PostForm("revision_number")))
+	if err != nil {
+		response.Error(c, apperror.BadRequest("revision_number must be an integer"))
+		return
+	}
+
+	meta := ImportRevisionMeta{
+		Code:               c.PostForm("code"),
+		RevisionNumber:     revNum,
+		Title:              c.PostForm("title"),
+		PreviousRevisionID: utils.ParseStringPtr(c.PostForm("previous_revision_id")),
+		AutoIssue:          strings.EqualFold(c.PostForm("auto_issue"), "true"),
+	}
+
+	res, err := h.svc.ImportRevision(c.Request.Context(), c.Param("projectId"), meta, fh.Filename, fileBytes, actor)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.Created(c, "programme revision imported", res)
 }

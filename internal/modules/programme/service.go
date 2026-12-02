@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"sabree/internal/infrastructure/parser"
 	"sabree/internal/middleware"
 	"sabree/internal/shared/apperror"
 	"sabree/internal/shared/pagination"
@@ -12,11 +13,12 @@ import (
 )
 
 type Service struct {
-	repo *Repository
+	repo   *Repository
+	parser parser.ProgrammeParser
 }
 
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
+func NewService(repo *Repository, programmeParser parser.ProgrammeParser) *Service {
+	return &Service{repo: repo, parser: programmeParser}
 }
 
 func (s *Service) CreateRevision(ctx context.Context, projectID string, req CreateRevisionRequest) (*Revision, error) {
@@ -254,4 +256,55 @@ func (s *Service) GetActivityHistory(ctx context.Context, projectID, activityCod
 		return nil, apperror.Internal(err)
 	}
 	return items, nil
+}
+
+func (s *Service) ImportRevision(ctx context.Context, projectID string, meta ImportRevisionMeta, filename string, fileBytes []byte, actor *middleware.AuthClaims) (*ImportRevisionResponse, error) {
+	if s.parser == nil {
+		return nil, apperror.New(503, "programme parser is not configured")
+	}
+	meta.Code = strings.TrimSpace(meta.Code)
+	meta.Title = strings.TrimSpace(meta.Title)
+	if meta.Code == "" || meta.Title == "" {
+		return nil, apperror.BadRequest("code and title are required")
+	}
+	if meta.RevisionNumber < 0 {
+		return nil, apperror.BadRequest("revision_number must be >= 0")
+	}
+	if meta.PreviousRevisionID != nil && !utils.IsValidUUID(*meta.PreviousRevisionID) {
+		return nil, apperror.BadRequest("invalid previous_revision_id")
+	}
+
+	parsed, err := s.parser.Parse(ctx, filename, fileBytes)
+	if err != nil {
+		if errors.Is(err, parser.ErrUnsupportedFormat) {
+			return nil, apperror.BadRequest(err.Error())
+		}
+		if errors.Is(err, parser.ErrMPXJNotConfigured) {
+			return nil, apperror.New(503, err.Error())
+		}
+		return nil, apperror.BadRequest("failed to parse programme file: " + err.Error())
+	}
+
+	res, err := s.repo.ImportParsedRevision(ctx, projectID, meta, parsed)
+	if err != nil {
+		if errors.Is(err, ErrConflict) {
+			return nil, apperror.Conflict("revision code or revision number already exists for this project")
+		}
+		if errors.Is(err, ErrForeignKey) {
+			return nil, apperror.BadRequest("invalid project_id or previous_revision_id")
+		}
+		return nil, apperror.Internal(err)
+	}
+
+	if meta.AutoIssue {
+		issued, err := s.repo.IssueRevision(ctx, projectID, res.Revision.ID, actor.UserID, nil)
+		if err != nil {
+			return nil, apperror.Internal(err)
+		}
+		if issued != nil {
+			res.Revision = issued
+		}
+	}
+
+	return res, nil
 }

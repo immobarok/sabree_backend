@@ -12,6 +12,7 @@ import (
 	"sabree/internal/infrastructure/ai"
 	"sabree/internal/infrastructure/database/postgres"
 	"sabree/internal/infrastructure/mailer"
+	"sabree/internal/infrastructure/parser"
 	"sabree/internal/infrastructure/storage"
 	"sabree/internal/middleware"
 	"sabree/internal/modules/analysis"
@@ -94,8 +95,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	projectSvc := projects.NewService(projectRepo)
 	projectHandler := projects.NewHandler(projectSvc)
 
+	progParser := parser.NewCompositeParser(cfg.MPXJParserURL)
+
 	programmeRepo := programme.NewRepository(pg)
-	programmeSvc := programme.NewService(programmeRepo)
+	programmeSvc := programme.NewService(programmeRepo, progParser)
 	programmeHandler := programme.NewHandler(programmeSvc)
 
 	eventRepo := events.NewRepository(pg)

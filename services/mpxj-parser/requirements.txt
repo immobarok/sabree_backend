@@ -1,0 +1,5 @@
+fastapi==0.115.6
+uvicorn==0.34.0
+python-multipart==0.0.20
+mpxj==14.1.0
+jpype1==1.5.1

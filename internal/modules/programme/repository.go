@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"sabree/internal/infrastructure/parser"
 	"sabree/pkg/utils"
 )
 
@@ -809,6 +810,195 @@ func (r *Repository) ListActivityHistory(ctx context.Context, projectID, activit
 		items = append(items, p)
 	}
 	return items, rows.Err()
+}
+
+func (r *Repository) ImportParsedRevision(ctx context.Context, projectID string, meta ImportRevisionMeta, parsed *parser.ParsedProgramme) (*ImportRevisionResponse, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var totalPct float64
+	milestonesTotal := 0
+	milestonesCompleted := 0
+	for _, a := range parsed.Activities {
+		totalPct += a.ProgressPct
+		if a.IsMilestone {
+			milestonesTotal++
+			if a.Status == "completed" {
+				milestonesCompleted++
+			}
+		}
+	}
+	overallPct := 0.0
+	if len(parsed.Activities) > 0 {
+		overallPct = totalPct / float64(len(parsed.Activities))
+	}
+
+	row := tx.QueryRow(ctx, `
+		INSERT INTO programme_revisions (
+			project_id,
+			previous_revision_id,
+			code,
+			revision_number,
+			title,
+			data_date,
+			contract_completion_date,
+			forecast_completion_date,
+			overall_progress_pct,
+			milestones_total,
+			milestones_completed,
+			activities_total
+		)
+		VALUES ($1, $2, $3, $4, $5, $6::date, $7::date, $8::date, $9, $10, $11, $12)
+		RETURNING `+revisionColumns,
+		projectID,
+		meta.PreviousRevisionID,
+		meta.Code,
+		meta.RevisionNumber,
+		meta.Title,
+		parsed.DataDate,
+		parsed.ContractFinish,
+		parsed.ForecastFinish,
+		overallPct,
+		milestonesTotal,
+		milestonesCompleted,
+		len(parsed.Activities),
+	)
+
+	rev, err := scanRevision(row)
+	if err != nil {
+		return nil, mapPgError(err)
+	}
+
+	wbsIDByCode := make(map[string]string, len(parsed.WBSGroups))
+	for _, w := range parsed.WBSGroups {
+		var parentID *string
+		if w.ParentCode != nil {
+			if pid, ok := wbsIDByCode[*w.ParentCode]; ok {
+				pCopy := pid
+				parentID = &pCopy
+			}
+		}
+		var wbsID string
+		err := tx.QueryRow(ctx, `
+			INSERT INTO wbs_groups (revision_id, project_id, parent_id, code, name, sort_order, start_date, finish_date, progress_pct)
+			VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8::date, $9)
+			ON CONFLICT (revision_id, code) DO UPDATE
+			SET name = EXCLUDED.name, sort_order = EXCLUDED.sort_order
+			RETURNING id
+		`, rev.ID, projectID, parentID, w.Code, w.Name, w.SortOrder, w.StartDate, w.FinishDate, w.ProgressPct).Scan(&wbsID)
+		if err != nil {
+			return nil, mapPgError(err)
+		}
+		wbsIDByCode[w.Code] = wbsID
+	}
+
+	actIDByCode := make(map[string]string, len(parsed.Activities))
+	for _, a := range parsed.Activities {
+		var wbsID *string
+		if a.WBSCode != nil {
+			if wid, ok := wbsIDByCode[*a.WBSCode]; ok {
+				wCopy := wid
+				wbsID = &wCopy
+			}
+		}
+		status := a.Status
+		if status == "" {
+			status = "planned"
+		}
+		var actID string
+		err := tx.QueryRow(ctx, `
+			INSERT INTO programme_activities (
+				revision_id,
+				project_id,
+				wbs_group_id,
+				activity_code,
+				name,
+				is_milestone,
+				sort_order,
+				planned_start,
+				planned_finish,
+				actual_start,
+				actual_finish,
+				forecast_start,
+				forecast_finish,
+				original_duration_days,
+				remaining_duration_days,
+				total_float_days,
+				free_float_days,
+				progress_pct,
+				status,
+				is_critical
+			)
+			VALUES (
+				$1, $2, $3, $4, $5, $6, $7,
+				$8::date, $9::date, $10::date, $11::date, $12::date, $13::date,
+				$14, $15, $16, $17, $18, $19, $20
+			)
+			ON CONFLICT (revision_id, activity_code) DO UPDATE
+			SET name = EXCLUDED.name, forecast_finish = EXCLUDED.forecast_finish
+			RETURNING id
+		`,
+			rev.ID,
+			projectID,
+			wbsID,
+			a.ActivityCode,
+			a.Name,
+			a.IsMilestone,
+			a.SortOrder,
+			a.PlannedStart,
+			a.PlannedFinish,
+			a.ActualStart,
+			a.ActualFinish,
+			a.ForecastStart,
+			a.ForecastFinish,
+			a.OriginalDurationDays,
+			a.RemainingDurationDays,
+			a.TotalFloatDays,
+			a.FreeFloatDays,
+			a.ProgressPct,
+			status,
+			a.IsCritical,
+		).Scan(&actID)
+		if err != nil {
+			return nil, mapPgError(err)
+		}
+		actIDByCode[a.ActivityCode] = actID
+	}
+
+	relCount := 0
+	for _, rel := range parsed.Relationships {
+		predID, okP := actIDByCode[rel.PredecessorCode]
+		succID, okS := actIDByCode[rel.SuccessorCode]
+		if !okP || !okS || predID == succID {
+			continue
+		}
+		linkType := rel.LinkType
+		if linkType == "" {
+			linkType = "FS"
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO activity_relationships (revision_id, predecessor_activity_id, successor_activity_id, link_type, lag_days)
+			VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (revision_id, predecessor_activity_id, successor_activity_id, link_type) DO NOTHING
+		`, rev.ID, predID, succID, linkType, rel.LagDays); err != nil {
+			return nil, mapPgError(err)
+		}
+		relCount++
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	return &ImportRevisionResponse{
+		Revision:           rev,
+		WBSCount:           len(wbsIDByCode),
+		ActivitiesCount:    len(actIDByCode),
+		RelationshipsCount: relCount,
+	}, nil
 }
 
 type rowScanner interface {
