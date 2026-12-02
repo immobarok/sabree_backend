@@ -1,0 +1,1172 @@
+{
+  "info": {
+    "name": "SABRE Backend API (v1)",
+    "description": "Complete Postman Collection for SABRE Construction Planning Intelligence API. Run Auth -> Login first to automatically set {{access_token}}; creation endpoints automatically capture IDs into collection variables.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8080" },
+    { "key": "access_token", "value": "" },
+    { "key": "webhook_secret", "value": "" },
+    { "key": "org_id", "value": "" },
+    { "key": "project_id", "value": "" },
+    { "key": "user_id", "value": "" },
+    { "key": "revision_id", "value": "" },
+    { "key": "prev_revision_id", "value": "" },
+    { "key": "wbs_id", "value": "" },
+    { "key": "activity_id_1", "value": "" },
+    { "key": "activity_id_2", "value": "" },
+    { "key": "event_id", "value": "" },
+    { "key": "risk_id", "value": "" },
+    { "key": "upload_id", "value": "" },
+    { "key": "evidence_id", "value": "" },
+    { "key": "trace_id", "value": "" },
+    { "key": "proposal_id", "value": "" },
+    { "key": "scenario_id", "value": "" },
+    { "key": "report_id", "value": "" },
+    { "key": "thread_id", "value": "" },
+    { "key": "request_id", "value": "" },
+    { "key": "notification_id", "value": "" },
+    { "key": "lead_id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01. System",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/health"
+          }
+        },
+        {
+          "name": "Hello",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/hello"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Auth & Invitations",
+      "item": [
+        {
+          "name": "Login (Auto-sets access_token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 200 && res?.data?.token) {",
+                  "  pm.collectionVariables.set('access_token', res.data.token);",
+                  "  if (res.data.user?.id) pm.collectionVariables.set('user_id', res.data.user.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@sabre.local\",\n  \"password\": \"Admin@12345\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/auth/login"
+          }
+        },
+        {
+          "name": "Get Auth Me",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/auth/me"
+          }
+        },
+        {
+          "name": "Invite User",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"immobarokali2001@gmail.com\",\n  \"full_name\": \"John Smith\",\n  \"job_title\": \"Site Manager\",\n  \"organization_id\": \"{{org_id}}\",\n  \"project_id\": \"{{project_id}}\",\n  \"project_role\": \"Site Manager\",\n  \"access_role\": \"can_ask_and_review\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/auth/invite"
+          }
+        },
+        {
+          "name": "Accept Invite",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"PASTE_INVITE_TOKEN_HERE\",\n  \"password\": \"StrongPass@123\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/auth/accept-invite"
+          }
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"immobarokali2001@gmail.com\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/auth/forgot-password"
+          }
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"PASTE_RESET_TOKEN_HERE\",\n  \"password\": \"NewStrongPass@123\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/auth/reset-password"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Users",
+      "item": [
+        {
+          "name": "Get My Profile",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/users/me"
+          }
+        },
+        {
+          "name": "Update My Profile",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"SABRE Admin\",\n  \"job_title\": \"Lead Planner\",\n  \"phone\": \"+44 7700 900123\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/users/me"
+          }
+        },
+        {
+          "name": "Change Password",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"Admin@12345\",\n  \"new_password\": \"Admin@12345\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/users/me/password"
+          }
+        },
+        {
+          "name": "List All Users (Staff)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/users?page=1&limit=20&search="
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Organizations",
+      "item": [
+        {
+          "name": "Create Organization (Auto-sets org_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res?.data?.id) {",
+                  "  pm.collectionVariables.set('org_id', res.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Apex Civil Engineering\",\n  \"kind\": \"contractor\",\n  \"package_tier\": \"remote_planner_weekly\",\n  \"billing_email\": \"billing@apexcivil.co.uk\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/organizations"
+          }
+        },
+        {
+          "name": "List Organizations",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/organizations?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Get Organization By ID",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/organizations/{{org_id}}"
+          }
+        },
+        {
+          "name": "Update Organization",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"package_tier\": \"remote_portfolio_planning\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/organizations/{{org_id}}"
+          }
+        },
+        {
+          "name": "List Organization Members",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/organizations/{{org_id}}/members"
+          }
+        },
+        {
+          "name": "Delete Organization",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/v1/organizations/{{org_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Projects & Dashboard",
+      "item": [
+        {
+          "name": "Create Project (Auto-sets project_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res?.data?.id) {",
+                  "  pm.collectionVariables.set('project_id', res.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"organization_id\": \"{{org_id}}\",\n  \"code\": \"RLR-01\",\n  \"name\": \"Riverside Link Road\",\n  \"package_tier\": \"remote_planner_weekly\",\n  \"planning_software\": \"asta_powerproject\",\n  \"timezone\": \"Europe/London\",\n  \"reporting_cutoff_day\": 5,\n  \"contract_start_date\": \"2026-01-15\",\n  \"contract_completion_date\": \"2027-06-30\",\n  \"inbound_email\": \"rlr-01@inbound.sabre.app\",\n  \"monthly_analysis_limit\": 100,\n  \"monthly_deep_analysis_limit\": 10,\n  \"deep_analysis_enabled\": false\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects"
+          }
+        },
+        {
+          "name": "List Projects",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects?page=1&limit=20&include_archived=false"
+          }
+        },
+        {
+          "name": "Get Project By ID",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}"
+          }
+        },
+        {
+          "name": "Get Project Dashboard Summary",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/dashboard"
+          }
+        },
+        {
+          "name": "Get Project AI Usage",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/ai-usage"
+          }
+        },
+        {
+          "name": "Update Project (Admin Unlock Deep Analysis)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deep_analysis_enabled\": true,\n  \"monthly_analysis_limit\": 150\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}"
+          }
+        },
+        {
+          "name": "List Project Members",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/members"
+          }
+        },
+        {
+          "name": "Update Project Member",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"access_role\": \"senior_planner\",\n  \"status\": \"active\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/members/{{user_id}}"
+          }
+        },
+        {
+          "name": "Get Notification Preferences",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/notification-prefs"
+          }
+        },
+        {
+          "name": "Update Notification Preferences",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"weekly_report\": true,\n  \"programme_revision\": true,\n  \"event_change\": true,\n  \"risk_level\": true,\n  \"missing_info\": true\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/notification-prefs"
+          }
+        },
+        {
+          "name": "Delete Project",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Programme, Gantt & Import",
+      "item": [
+        {
+          "name": "Create Revision (Auto-sets revision_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res?.data?.id) {",
+                  "  const prev = pm.collectionVariables.get('revision_id');",
+                  "  if (prev) pm.collectionVariables.set('prev_revision_id', prev);",
+                  "  pm.collectionVariables.set('revision_id', res.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"Rev 01\",\n  \"revision_number\": 1,\n  \"title\": \"Baseline Programme\",\n  \"data_date\": \"2026-02-01\",\n  \"contract_completion_date\": \"2027-06-30\",\n  \"forecast_completion_date\": \"2027-06-30\",\n  \"overall_progress_pct\": 12.5,\n  \"planner_narrative\": \"Initial baseline loaded.\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/revisions"
+          }
+        },
+        {
+          "name": "Import Programme File (.xml / .pp / .mpp / .xer)",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "file", "type": "file", "src": "" },
+                { "key": "code", "value": "Rev 02", "type": "text" },
+                { "key": "revision_number", "value": "2", "type": "text" },
+                { "key": "title", "value": "Weekly Update Rev 02", "type": "text" },
+                { "key": "auto_issue", "value": "true", "type": "text" }
+              ]
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/programme/import"
+          }
+        },
+        {
+          "name": "Bulk Upsert WBS Groups",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 200 && res?.data?.[0]?.id) {",
+                  "  pm.collectionVariables.set('wbs_id', res.data[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"groups\": [\n    {\n      \"code\": \"enabling\",\n      \"name\": \"Enabling Works\",\n      \"sort_order\": 1,\n      \"start_date\": \"2026-02-01\",\n      \"finish_date\": \"2026-04-30\",\n      \"progress_pct\": 25\n    }\n  ]\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/revisions/{{revision_id}}/wbs"
+          }
+        },
+        {
+          "name": "Bulk Upsert Activities",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 200 && Array.isArray(res?.data)) {",
+                  "  if (res.data[0]?.id) pm.collectionVariables.set('activity_id_1', res.data[0].id);",
+                  "  if (res.data[1]?.id) pm.collectionVariables.set('activity_id_2', res.data[1].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"activities\": [\n    {\n      \"wbs_group_id\": \"{{wbs_id}}\",\n      \"activity_code\": \"A1300\",\n      \"name\": \"Southbound Drainage Excavation\",\n      \"sub_location\": \"Ch 1200-1500\",\n      \"sort_order\": 1,\n      \"planned_start\": \"2026-02-01\",\n      \"planned_finish\": \"2026-02-20\",\n      \"forecast_start\": \"2026-02-01\",\n      \"forecast_finish\": \"2026-02-20\",\n      \"original_duration_days\": 19,\n      \"remaining_duration_days\": 10,\n      \"total_float_days\": 0,\n      \"free_float_days\": 0,\n      \"progress_pct\": 45,\n      \"status\": \"critical\",\n      \"is_critical\": true,\n      \"is_driving_path\": true,\n      \"driving_path_step\": 1\n    },\n    {\n      \"wbs_group_id\": \"{{wbs_id}}\",\n      \"activity_code\": \"A1400\",\n      \"name\": \"Sub-base Compaction\",\n      \"sub_location\": \"Ch 1200-1500\",\n      \"sort_order\": 2,\n      \"planned_start\": \"2026-02-20\",\n      \"planned_finish\": \"2026-03-10\",\n      \"forecast_start\": \"2026-02-20\",\n      \"forecast_finish\": \"2026-03-10\",\n      \"original_duration_days\": 18,\n      \"remaining_duration_days\": 18,\n      \"total_float_days\": 0,\n      \"free_float_days\": 0,\n      \"progress_pct\": 0,\n      \"status\": \"critical\",\n      \"is_critical\": true,\n      \"is_driving_path\": true,\n      \"driving_path_step\": 2\n    }\n  ]\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/revisions/{{revision_id}}/activities"
+          }
+        },
+        {
+          "name": "Bulk Upsert Relationships (CPM Links)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"relationships\": [\n    {\n      \"predecessor_activity_id\": \"{{activity_id_1}}\",\n      \"successor_activity_id\": \"{{activity_id_2}}\",\n      \"link_type\": \"FS\",\n      \"lag_days\": 0,\n      \"is_driving\": true\n    }\n  ]\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/revisions/{{revision_id}}/relationships"
+          }
+        },
+        {
+          "name": "Issue Revision",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planner_narrative\": \"Issued Rev 01 as current controlled programme.\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/revisions/{{revision_id}}/issue"
+          }
+        },
+        {
+          "name": "List Revisions",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/revisions?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Get Current Revision",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/current-revision"
+          }
+        },
+        {
+          "name": "Get Gantt Data",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/revisions/{{revision_id}}/gantt?search=&critical=&max_float="
+          }
+        },
+        {
+          "name": "Get Driving Path",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/revisions/{{revision_id}}/driving-path"
+          }
+        },
+        {
+          "name": "Get Revision Movement Deltas",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/movement?from={{prev_revision_id}}&to={{revision_id}}&only_moved=true"
+          }
+        },
+        {
+          "name": "Get Activity History",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/activities/A1300/history"
+          }
+        }
+      ]
+    },
+    {
+      "name": "07. What-If CPM Scenarios",
+      "item": [
+        {
+          "name": "Simulate What-If Scenario (Live CPM Engine)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 200 && res?.data?.scenario?.id) {",
+                  "  pm.collectionVariables.set('scenario_id', res.data.scenario.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"What If Drainage Takes 5 Days Longer?\",\n  \"save\": true,\n  \"inputs\": [\n    {\n      \"activity_code\": \"A1300\",\n      \"duration_delta_days\": 5,\n      \"start_shift_days\": 0,\n      \"note\": \"Ground water delay\"\n    }\n  ]\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/scenarios/simulate"
+          }
+        },
+        {
+          "name": "List Scenarios",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/scenarios?saved_only=true&page=1&limit=20"
+          }
+        },
+        {
+          "name": "Get Scenario Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/scenarios/{{scenario_id}}?only_moved=true"
+          }
+        },
+        {
+          "name": "Update Scenario (Submit for Planner Review)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"submitted_for_planner_review\": true\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/scenarios/{{scenario_id}}"
+          }
+        },
+        {
+          "name": "Delete Scenario",
+          "request": {
+            "method": "DELETE",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/scenarios/{{scenario_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "08. Uploads, Evidence & Inbound Email",
+      "item": [
+        {
+          "name": "Presign Upload URL (S3/R2)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category\": \"site_diary\",\n  \"original_filename\": \"site_diary_wk05.pdf\",\n  \"mime_type\": \"application/pdf\",\n  \"file_size_bytes\": 245000\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/uploads/presign"
+          }
+        },
+        {
+          "name": "Register File Upload",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res?.data?.id) {",
+                  "  pm.collectionVariables.set('upload_id', res.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category\": \"site_diary\",\n  \"original_filename\": \"site_diary_wk05.pdf\",\n  \"mime_type\": \"application/pdf\",\n  \"file_size_bytes\": 245000,\n  \"storage_key\": \"projects/{{project_id}}/uploads/manual/site_diary_wk05.pdf\",\n  \"sha256_checksum\": \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/uploads"
+          }
+        },
+        {
+          "name": "List Uploads",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/uploads?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Get Download URL",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/uploads/{{upload_id}}/download-url"
+          }
+        },
+        {
+          "name": "Update Upload Status",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"processing_status\": \"processed\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/uploads/{{upload_id}}/status"
+          }
+        },
+        {
+          "name": "Create Evidence Item (Auto-sets evidence_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res?.data?.id) {",
+                  "  pm.collectionVariables.set('evidence_id', res.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"file_upload_id\": \"{{upload_id}}\",\n  \"code\": \"ev-01\",\n  \"category\": \"site_diary\",\n  \"title\": \"Site Diary — Southbound Drainage\",\n  \"author_name\": \"J. Patel\",\n  \"author_role\": \"Site Manager\",\n  \"occurred_at\": \"2026-02-10T08:00:00Z\",\n  \"excerpt\": \"Drainage excavation A1300 reached 75% today despite wet ground.\",\n  \"extracted_text\": \"Drainage excavation A1300 reached 75% today despite wet ground at Ch 1350. Utility clash reported near manhole MH04.\",\n  \"tags\": [\"A1300\", \"drainage\"]\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/evidence"
+          }
+        },
+        {
+          "name": "Search Evidence (Full-Text Search + Tag)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/evidence?q=drainage&tag=A1300&page=1&limit=20"
+          }
+        },
+        {
+          "name": "Create Evidence Trace",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res?.data?.id) {",
+                  "  pm.collectionVariables.set('trace_id', res.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"evidence_item_id\": \"{{evidence_id}}\",\n  \"activity_code\": \"A1300\",\n  \"quoted_text\": \"Drainage excavation A1300 reached 75% today\",\n  \"target_field\": \"progress\",\n  \"confidence\": \"reported\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/evidence-traces"
+          }
+        },
+        {
+          "name": "List Evidence Traces",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/evidence-traces?activity_code=A1300"
+          }
+        },
+        {
+          "name": "Inbound Email Webhook",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Webhook-Secret", "value": "{{webhook_secret}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": \"rlr-01@inbound.sabre.app\",\n  \"from_name\": \"J. Patel\",\n  \"from_email\": \"j.patel@apexcivil.co.uk\",\n  \"subject\": \"Weekly Site Update - Drainage Delay\",\n  \"text_body\": \"Hi team, excavation A1300 hit an uncharted cable today. 2 days lost.\",\n  \"attachments\": []\n}"
+            },
+            "url": "{{base_url}}/api/v1/webhooks/inbound-email"
+          }
+        }
+      ]
+    },
+    {
+      "name": "09. Events & Risks",
+      "item": [
+        {
+          "name": "Create Event (Auto-sets event_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res?.data?.id) {",
+                  "  pm.collectionVariables.set('event_id', res.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"E-01\",\n  \"title\": \"Uncharted HV Cable at Ch 1350\",\n  \"category\": \"third_party\",\n  \"primary_activity_code\": \"A1300\",\n  \"days_affected\": 3,\n  \"description\": \"Uncharted cable found during drainage excavation.\",\n  \"started_on\": \"2026-02-10\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/events"
+          }
+        },
+        {
+          "name": "List Events",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/events?status=open&page=1&limit=20"
+          }
+        },
+        {
+          "name": "Get Event Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/events/{{event_id}}"
+          }
+        },
+        {
+          "name": "Add Event Chronology Entry",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"evidence_item_id\": \"{{evidence_id}}\",\n  \"occurred_at\": \"2026-02-10T09:30:00Z\",\n  \"source_label\": \"Site diary, J. Patel\",\n  \"excerpt\": \"Work paused pending utility provider attendance.\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/events/{{event_id}}/chronology"
+          }
+        },
+        {
+          "name": "Link Activity to Event",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"activity_code\": \"A1300\",\n  \"impact_note\": \"Direct excavation hold\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/events/{{event_id}}/activities"
+          }
+        },
+        {
+          "name": "Create Risk (Auto-sets risk_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res?.data?.id) {",
+                  "  pm.collectionVariables.set('risk_id', res.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"R-01\",\n  \"kind\": \"risk\",\n  \"title\": \"Utility Diversion Lead Time\",\n  \"severity\": \"high\",\n  \"primary_activity_code\": \"A1300\",\n  \"float_context\": \"0 days. Driving path\",\n  \"time_impact_days\": 5,\n  \"assessment\": \"High probability of 5-day slip if utility provider misses Friday slot.\",\n  \"raised_on\": \"2026-02-10\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/risks"
+          }
+        },
+        {
+          "name": "List Risks",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/risks?active_only=true&page=1&limit=20"
+          }
+        },
+        {
+          "name": "Get Risk Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/risks/{{risk_id}}"
+          }
+        },
+        {
+          "name": "Upsert Risk Activity Impact",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"activity_code\": \"A1400\",\n  \"activity_name\": \"Sub-base Compaction\",\n  \"current_finish_date\": \"2026-03-10\",\n  \"if_delayed_date\": \"2026-03-15\",\n  \"variance_days\": 5\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/risks/{{risk_id}}/impacts"
+          }
+        },
+        {
+          "name": "Add Risk History Entry",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recorded_on\": \"2026-02-11\",\n  \"description\": \"Utility contractor confirmed site visit for Thursday.\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/risks/{{risk_id}}/history"
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. AI Review Queue & Sabre AI",
+      "item": [
+        {
+          "name": "Create Review Proposal (Auto-sets proposal_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res?.data?.proposal?.id) {",
+                  "  pm.collectionVariables.set('proposal_id', res.data.proposal.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_revision_id\": \"{{revision_id}}\",\n  \"evidence_item_id\": \"{{evidence_id}}\",\n  \"activity_code\": \"A1300\",\n  \"activity_title\": \"Southbound Drainage Excavation\",\n  \"category\": \"ready\",\n  \"confidence\": \"reported\",\n  \"subtitle\": \"45% to 75%\",\n  \"proposed_from_label\": \"Site diary, J. Patel\",\n  \"reason_for_variance\": \"Progress reported in site diary\",\n  \"fields\": [\n    {\n      \"field_name\": \"progress\",\n      \"current_value\": \"45%\",\n      \"proposed_value\": \"75%\",\n      \"confidence\": \"reported\",\n      \"is_changed\": true,\n      \"sort_order\": 1\n    }\n  ]\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/review-proposals"
+          }
+        },
+        {
+          "name": "Get Review Queue Summary",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/review-queue/summary"
+          }
+        },
+        {
+          "name": "List Review Proposals",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/review-proposals?approval_state=pending&page=1&limit=20"
+          }
+        },
+        {
+          "name": "Planner Decision (Approve / Amend / Reject / Defer / Clarify)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approval_state\": \"adjusted\",\n  \"planner_comment\": \"Verified at 70% on site walkthrough\",\n  \"adjustments\": [\n    { \"field_name\": \"progress\", \"approved_value\": \"70%\" }\n  ]\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/review-proposals/{{proposal_id}}/decision"
+          }
+        },
+        {
+          "name": "Sabre AI — Classify (Luna)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filename\": \"diary_feb10.pdf\",\n  \"text\": \"Excavation A1300 reached 75% progress today; heavy rain paused sub-base.\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/ai/classify"
+          }
+        },
+        {
+          "name": "Sabre AI — Ask Question (Sol / Astra + Live CPM)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Which activities are on the critical path and what is driving completion?\",\n  \"deep_analysis\": false\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/ai/ask"
+          }
+        },
+        {
+          "name": "Sabre AI — Run Cut-off Review Pack (Sol)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/ai/run-cutoff"
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Reports, Analysis & Planner Requests",
+      "item": [
+        {
+          "name": "Create Formal Report (Auto-sets report_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res?.data?.report?.id) {",
+                  "  pm.collectionVariables.set('report_id', res.data.report.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision_id\": \"{{revision_id}}\",\n  \"code\": \"rep-01\",\n  \"title\": \"Weekly Progress Report\",\n  \"report_type\": \"weekly\",\n  \"format\": \"xlsx\",\n  \"period_label\": \"Week ending 13 Feb 2026\",\n  \"what_changed\": \"Drainage excavation progressed to 70%; cable clash logged under E-01.\",\n  \"lookahead_rows\": [\n    {\n      \"activity_code\": \"A1300\",\n      \"activity_name\": \"Southbound Drainage Excavation\",\n      \"start_date\": \"2026-02-01\",\n      \"finish_date\": \"2026-02-20\",\n      \"sort_order\": 1\n    },\n    {\n      \"activity_code\": \"A1400\",\n      \"activity_name\": \"Sub-base Compaction\",\n      \"start_date\": \"2026-02-20\",\n      \"finish_date\": \"2026-03-10\",\n      \"sort_order\": 2\n    }\n  ]\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/reports"
+          }
+        },
+        {
+          "name": "List Reports",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/reports?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Download Report Excel (.xlsx)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/reports/{{report_id}}/export.xlsx"
+          }
+        },
+        {
+          "name": "List Analysis Threads",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/analysis/threads?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Create Planner Request (Auto-sets request_id)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res?.data?.id) {",
+                  "  pm.collectionVariables.set('request_id', res.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"Re-sequencing around utility clash\",\n  \"message\": \"Can we start sub-base north section while waiting on HV cable clearance?\",\n  \"needed_by_date\": \"2026-02-15\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/planner-requests"
+          }
+        },
+        {
+          "name": "Reply to Planner Request",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"planner_reply\": \"Yes, Ch 1500-1700 can proceed out of sequence; recovers 3 days.\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/planner-requests/{{request_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Notifications, Audit Logs & Leads",
+      "item": [
+        {
+          "name": "List Notifications",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/notifications?unread_only=false&page=1&limit=20"
+          }
+        },
+        {
+          "name": "Unread Notification Count",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/notifications/unread-count"
+          }
+        },
+        {
+          "name": "Mark All Notifications Read",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/notifications/read-all"
+          }
+        },
+        {
+          "name": "List Project Audit Logs",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/projects/{{project_id}}/audit-logs?page=1&limit=20"
+          }
+        },
+        {
+          "name": "Submit Public Lead (/book-a-call)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (pm.response.code === 201 && res?.data?.id) {",
+                  "  pm.collectionVariables.set('lead_id', res.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sarah Collins\",\n  \"work_email\": \"sarah@northbridge.co.uk\",\n  \"company\": \"Northbridge Contractors\",\n  \"phone\": \"+44 7700 900456\",\n  \"need_most\": \"delay\",\n  \"notes\": \"Need weekly programme tracking for 3 highways projects.\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/leads"
+          }
+        },
+        {
+          "name": "List Leads (Staff)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/leads?status=new&page=1&limit=20"
+          }
+        },
+        {
+          "name": "Update Lead Status (Staff)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"contacted\",\n  \"notes\": \"Discovery call scheduled for Monday.\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/leads/{{lead_id}}"
+          }
+        }
+      ]
+    }
+  ]
+}
