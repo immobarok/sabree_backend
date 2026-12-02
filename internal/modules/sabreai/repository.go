@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"sabree/internal/domain/cpm"
 )
 
 type ProjectQuota struct {
@@ -71,6 +73,42 @@ type GeneratedProposal struct {
 	Fields            []GeneratedField `json:"fields"`
 }
 
+type GeneratedEvent struct {
+	EvidenceItemID      *string `json:"evidence_item_id"`
+	Code                string  `json:"code"`
+	Title               string  `json:"title"`
+	Category            string  `json:"category"`
+	PrimaryActivityCode *string `json:"primary_activity_code"`
+	DaysAffected        *int    `json:"days_affected"`
+	Description         string  `json:"description"`
+	StartedOn           string  `json:"started_on"`
+	QuotedText          string  `json:"quoted_text"`
+	Confidence          string  `json:"confidence"`
+}
+
+type GeneratedRisk struct {
+	EvidenceItemID      *string `json:"evidence_item_id"`
+	Code                string  `json:"code"`
+	Kind                string  `json:"kind"`
+	Title               string  `json:"title"`
+	Severity            string  `json:"severity"`
+	PrimaryActivityCode *string `json:"primary_activity_code"`
+	FloatContext        *string `json:"float_context"`
+	TimeImpactDays      *int    `json:"time_impact_days"`
+	Description         *string `json:"description"`
+	Assessment          string  `json:"assessment"`
+	RaisedOn            string  `json:"raised_on"`
+	QuotedText          string  `json:"quoted_text"`
+	Confidence          string  `json:"confidence"`
+}
+
+type SavedPackCounts struct {
+	Proposals int
+	Events    int
+	Risks     int
+	Traces    int
+}
+
 type Repository struct {
 	db *pgxpool.Pool
 }
@@ -118,7 +156,7 @@ func (r *Repository) GetQuota(ctx context.Context, projectID string) (*ProjectQu
 	return &q, nil
 }
 
-func (r *Repository) LogUsage(ctx context.Context, projectID, userID, tier, modelName, feature string, inTokens, outTokens int) error {
+func (r *Repository) LogUsage(ctx context.Context, projectID string, userID *string, tier, modelName, feature string, inTokens, outTokens int) error {
 	_, err := r.db.Exec(ctx, `
 		INSERT INTO ai_usage_logs (project_id, user_id, model_tier, model_name, feature, input_tokens, output_tokens)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -190,6 +228,54 @@ func (r *Repository) LoadProgrammeContext(ctx context.Context, projectID string)
 		pc.Activities = append(pc.Activities, a)
 	}
 	return &pc, rows.Err()
+}
+
+func (r *Repository) LoadRevisionCPMGraph(ctx context.Context, revisionID string) ([]cpm.Node, []cpm.Link, error) {
+	actRows, err := r.db.Query(ctx, `
+		SELECT id, activity_code, name, is_milestone, forecast_start, forecast_finish, original_duration_days
+		FROM programme_activities
+		WHERE revision_id = $1
+		ORDER BY sort_order ASC, activity_code ASC
+	`, revisionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer actRows.Close()
+
+	nodes := make([]cpm.Node, 0)
+	for actRows.Next() {
+		var n cpm.Node
+		var start, finish time.Time
+		if err := actRows.Scan(&n.ID, &n.Code, &n.Name, &n.IsMilestone, &start, &finish, &n.DurationDays); err != nil {
+			return nil, nil, err
+		}
+		n.BaseStart = start
+		n.BaseFinish = finish
+		nodes = append(nodes, n)
+	}
+	if err := actRows.Err(); err != nil {
+		return nil, nil, err
+	}
+
+	relRows, err := r.db.Query(ctx, `
+		SELECT predecessor_activity_id, successor_activity_id, link_type, lag_days
+		FROM activity_relationships
+		WHERE revision_id = $1
+	`, revisionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer relRows.Close()
+
+	links := make([]cpm.Link, 0)
+	for relRows.Next() {
+		var l cpm.Link
+		if err := relRows.Scan(&l.PredecessorID, &l.SuccessorID, &l.Type, &l.LagDays); err != nil {
+			return nil, nil, err
+		}
+		links = append(links, l)
+	}
+	return nodes, links, relRows.Err()
 }
 
 func (r *Repository) SearchEvidence(ctx context.Context, projectID, query string, since *time.Time, limit int) ([]EvidenceSnippet, error) {
@@ -301,15 +387,22 @@ func (r *Repository) SaveQAMessagePair(
 	return tid, msgID, nil
 }
 
-func (r *Repository) SaveCutoffProposals(ctx context.Context, projectID string, revisionID *string, proposals []GeneratedProposal) (int, int, error) {
+func (r *Repository) SaveCutoffPack(
+	ctx context.Context,
+	projectID string,
+	revisionID *string,
+	actorUserID *string,
+	proposals []GeneratedProposal,
+	events []GeneratedEvent,
+	risks []GeneratedRisk,
+) (SavedPackCounts, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return 0, 0, err
+		return SavedPackCounts{}, err
 	}
 	defer tx.Rollback(ctx)
 
-	proposalsCreated := 0
-	tracesCreated := 0
+	var counts SavedPackCounts
 
 	for _, p := range proposals {
 		var propID string
@@ -341,9 +434,9 @@ func (r *Repository) SaveCutoffProposals(ctx context.Context, projectID string, 
 			p.ReasonForVariance,
 		).Scan(&propID)
 		if err != nil {
-			return 0, 0, err
+			return SavedPackCounts{}, err
 		}
-		proposalsCreated++
+		counts.Proposals++
 
 		for idx, f := range p.Fields {
 			if _, err := tx.Exec(ctx, `
@@ -359,7 +452,7 @@ func (r *Repository) SaveCutoffProposals(ctx context.Context, projectID string, 
 				VALUES ($1, $2, $3, $4, $5, $6, $7)
 				ON CONFLICT (proposal_id, field_name) DO NOTHING
 			`, propID, f.FieldName, f.CurrentValue, f.ProposedValue, f.Confidence, f.IsChanged, int16(idx)); err != nil {
-				return 0, 0, err
+				return SavedPackCounts{}, err
 			}
 		}
 
@@ -381,16 +474,117 @@ func (r *Repository) SaveCutoffProposals(ctx context.Context, projectID string, 
 				)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 			`, projectID, *p.EvidenceItemID, p.ActivityCode, propID, p.QuotedText, targetField, p.ReasonForVariance, p.Confidence); err != nil {
-				return 0, 0, err
+				return SavedPackCounts{}, err
 			}
-			tracesCreated++
+			counts.Traces++
+		}
+	}
+
+	for _, ev := range events {
+		var eventID string
+		err := tx.QueryRow(ctx, `
+			INSERT INTO project_events (
+				project_id,
+				code,
+				title,
+				category,
+				primary_activity_code,
+				days_affected,
+				description,
+				started_on,
+				created_by
+			)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9)
+			ON CONFLICT (project_id, code) DO NOTHING
+			RETURNING id
+		`, projectID, ev.Code, ev.Title, ev.Category, ev.PrimaryActivityCode, ev.DaysAffected, ev.Description, ev.StartedOn, actorUserID).Scan(&eventID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			return SavedPackCounts{}, err
+		}
+		counts.Events++
+
+		if ev.EvidenceItemID != nil && ev.QuotedText != "" {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO evidence_traces (
+					project_id,
+					evidence_item_id,
+					activity_code,
+					event_id,
+					quoted_text,
+					target_field,
+					explanation,
+					confidence
+				)
+				VALUES ($1, $2, $3, $4, $5, 'event', $6, $7)
+			`, projectID, *ev.EvidenceItemID, ev.PrimaryActivityCode, eventID, ev.QuotedText, ev.Title, ev.Confidence); err != nil {
+				return SavedPackCounts{}, err
+			}
+			counts.Traces++
+		}
+	}
+
+	for _, rk := range risks {
+		var riskID string
+		err := tx.QueryRow(ctx, `
+			INSERT INTO risks_and_opportunities (
+				project_id,
+				code,
+				kind,
+				title,
+				severity,
+				primary_activity_code,
+				float_context,
+				time_impact_days,
+				description,
+				assessment,
+				raised_on
+			)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date)
+			ON CONFLICT (project_id, code) DO NOTHING
+			RETURNING id
+		`, projectID, rk.Code, rk.Kind, rk.Title, rk.Severity, rk.PrimaryActivityCode, rk.FloatContext, rk.TimeImpactDays, rk.Description, rk.Assessment, rk.RaisedOn).Scan(&riskID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			return SavedPackCounts{}, err
+		}
+		counts.Risks++
+
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO risk_history (risk_id, recorded_on, description, is_initial, created_by)
+			VALUES ($1, $2::date, $3, true, $4)
+		`, riskID, rk.RaisedOn, rk.Assessment, actorUserID); err != nil {
+			return SavedPackCounts{}, err
+		}
+
+		if rk.EvidenceItemID != nil && rk.QuotedText != "" {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO evidence_traces (
+					project_id,
+					evidence_item_id,
+					activity_code,
+					risk_id,
+					quoted_text,
+					target_field,
+					explanation,
+					confidence
+				)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			`, projectID, *rk.EvidenceItemID, rk.PrimaryActivityCode, riskID, rk.QuotedText, rk.Kind, rk.Title, rk.Confidence); err != nil {
+				return SavedPackCounts{}, err
+			}
+			counts.Traces++
 		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return 0, 0, err
+		return SavedPackCounts{}, err
 	}
-	return proposalsCreated, tracesCreated, nil
+	return counts, nil
 }
 
 func (r *Repository) UpdateEvidenceTranscript(ctx context.Context, projectID, evidenceID, transcript string) error {

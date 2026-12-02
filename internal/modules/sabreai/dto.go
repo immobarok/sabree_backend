@@ -43,13 +43,15 @@ type CutoffClarification struct {
 }
 
 type CutoffPackResponse struct {
-	RevisionID        *string               `json:"revision_id,omitempty"`
-	EvidenceScanned   int                   `json:"evidence_scanned"`
-	ProposalsCreated  int                   `json:"proposals_created"`
-	TracesCreated     int                   `json:"traces_created"`
-	Clarifications    []CutoffClarification `json:"clarifications"`
-	Model             string                `json:"model"`
-	LatencyMS         int                   `json:"latency_ms"`
+	RevisionID       *string               `json:"revision_id,omitempty"`
+	EvidenceScanned  int                   `json:"evidence_scanned"`
+	ProposalsCreated int                   `json:"proposals_created"`
+	EventsCreated    int                   `json:"events_created"`
+	RisksCreated     int                   `json:"risks_created"`
+	TracesCreated    int                   `json:"traces_created"`
+	Clarifications   []CutoffClarification `json:"clarifications"`
+	Model            string                `json:"model"`
+	LatencyMS        int                   `json:"latency_ms"`
 }
 
 type TranscribeRequest struct {
