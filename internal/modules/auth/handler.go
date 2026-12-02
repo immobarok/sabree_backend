@@ -109,3 +109,33 @@ func (h *Handler) AcceptInvite(c *gin.Context) {
 
 	response.OK(c, "account activated, you can now log in", nil)
 }
+
+func (h *Handler) ForgotPassword(c *gin.Context) {
+	var req ForgotPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	if err := h.svc.ForgotPassword(c.Request.Context(), req); err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, "if an account exists for that email, a password reset link has been sent", nil)
+}
+
+func (h *Handler) ResetPassword(c *gin.Context) {
+	var req ResetPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	if err := h.svc.ResetPassword(c.Request.Context(), req); err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, "password reset successful, please log in with your new password", nil)
+}

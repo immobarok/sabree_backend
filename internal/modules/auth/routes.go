@@ -7,6 +7,8 @@ func (h *Handler) RegisterRoutes(authMW gin.HandlerFunc) func(rg *gin.RouterGrou
 		group := rg.Group("/auth")
 		group.POST("/login", h.Login)
 		group.POST("/accept-invite", h.AcceptInvite)
+		group.POST("/forgot-password", h.ForgotPassword)
+		group.POST("/reset-password", h.ResetPassword)
 
 		protected := group.Group("")
 		protected.Use(authMW)

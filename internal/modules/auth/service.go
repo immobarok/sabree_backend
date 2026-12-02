@@ -14,7 +14,10 @@ import (
 	"sabree/pkg/security"
 )
 
-const inviteTokenTTL = 48 * time.Hour
+const (
+	inviteTokenTTL = 48 * time.Hour
+	resetTokenTTL  = time.Hour
+)
 
 type Service struct {
 	repo        *Repository
@@ -127,6 +130,51 @@ func (s *Service) AcceptInvite(ctx context.Context, req AcceptInviteRequest) err
 		return apperror.BadRequest("invalid or expired invite token")
 	}
 
+	return nil
+}
+
+func (s *Service) ForgotPassword(ctx context.Context, req ForgotPasswordRequest) error {
+	email := strings.TrimSpace(req.Email)
+	user, err := s.repo.FindUserByEmail(ctx, email)
+	if err != nil {
+		return apperror.Internal(err)
+	}
+	if user == nil {
+		return nil
+	}
+
+	rawToken, err := security.GenerateToken(32)
+	if err != nil {
+		return apperror.Internal(err)
+	}
+
+	expiresAt := time.Now().UTC().Add(resetTokenTTL)
+	if err := s.repo.CreatePasswordResetToken(ctx, user.ID, security.HashToken(rawToken), expiresAt); err != nil {
+		return apperror.Internal(err)
+	}
+
+	resetLink := fmt.Sprintf("%s/reset-password?token=%s", s.frontendURL, url.QueryEscape(rawToken))
+	emailHTML := mailer.RenderPasswordResetEmail(user.FullName, resetLink)
+
+	if err := s.mailer.Send(ctx, user.Email, "Reset your SABRE password", emailHTML); err != nil {
+		return apperror.Internal(err)
+	}
+	return nil
+}
+
+func (s *Service) ResetPassword(ctx context.Context, req ResetPasswordRequest) error {
+	passwordHash, err := security.HashPassword(req.Password)
+	if err != nil {
+		return apperror.Internal(err)
+	}
+
+	ok, err := s.repo.ResetPassword(ctx, security.HashToken(strings.TrimSpace(req.Token)), passwordHash)
+	if err != nil {
+		return apperror.Internal(err)
+	}
+	if !ok {
+		return apperror.BadRequest("invalid or expired reset token")
+	}
 	return nil
 }
 
