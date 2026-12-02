@@ -30,6 +30,12 @@ type Config struct {
 	StorageAccessKeyID     string
 	StorageSecretAccessKey string
 	InboundWebhookSecret   string
+	AIBaseURL              string
+	AIAPIKey               string
+	AIModelSol             string
+	AIModelLuna            string
+	AIModelAstra           string
+	AIModelTranscribe      string
 }
 
 func Load() (*Config, error) {
@@ -54,6 +60,12 @@ func Load() (*Config, error) {
 		StorageAccessKeyID:     os.Getenv("STORAGE_ACCESS_KEY_ID"),
 		StorageSecretAccessKey: os.Getenv("STORAGE_SECRET_ACCESS_KEY"),
 		InboundWebhookSecret:   os.Getenv("INBOUND_WEBHOOK_SECRET"),
+		AIBaseURL:              strings.TrimRight(utils.GetEnv("AI_BASE_URL", "https://api.openai.com/v1"), "/"),
+		AIAPIKey:               os.Getenv("AI_API_KEY"),
+		AIModelSol:             utils.GetEnv("AI_MODEL_SOL", "gpt-4.1"),
+		AIModelLuna:            utils.GetEnv("AI_MODEL_LUNA", "gpt-4.1-mini"),
+		AIModelAstra:           utils.GetEnv("AI_MODEL_ASTRA", "o3"),
+		AIModelTranscribe:      utils.GetEnv("AI_MODEL_TRANSCRIBE", "whisper-1"),
 	}
 
 	if cfg.PostgresDSN == "" {

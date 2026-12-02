@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"sabree/internal/config"
+	"sabree/internal/infrastructure/ai"
 	"sabree/internal/infrastructure/database/postgres"
 	"sabree/internal/infrastructure/mailer"
 	"sabree/internal/infrastructure/storage"
@@ -28,6 +29,7 @@ import (
 	"sabree/internal/modules/reports"
 	"sabree/internal/modules/review"
 	"sabree/internal/modules/risks"
+	"sabree/internal/modules/sabreai"
 	"sabree/internal/modules/scenarios"
 	"sabree/internal/modules/user"
 	"sabree/internal/server"
@@ -66,6 +68,14 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		cfg.StorageAccessKeyID,
 		cfg.StorageSecretAccessKey,
 	)
+	aiClient := ai.NewClient(
+		cfg.AIBaseURL,
+		cfg.AIAPIKey,
+		cfg.AIModelSol,
+		cfg.AIModelLuna,
+		cfg.AIModelAstra,
+		cfg.AIModelTranscribe,
+	)
 
 	authRepo := auth.NewRepository(pg)
 	authSvc := auth.NewService(authRepo, mail, cfg.FrontendURL, cfg.JWTRefreshTTL)
@@ -103,6 +113,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	inboundRepo := inbound.NewRepository(pg)
 	inboundSvc := inbound.NewService(inboundRepo, store)
 	inboundHandler := inbound.NewHandler(inboundSvc, cfg.InboundWebhookSecret)
+
+	aiRepo := sabreai.NewRepository(pg)
+	aiSvc := sabreai.NewService(aiRepo, aiClient)
+	aiHandler := sabreai.NewHandler(aiSvc)
 
 	reviewRepo := review.NewRepository(pg)
 	reviewSvc := review.NewService(reviewRepo)
@@ -148,6 +162,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		notifHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
 		leadHandler.RegisterRoutes(authMW),
 		inboundHandler.RegisterRoutes,
+		aiHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
 	)
 
 	srv := server.New(cfg.Addr(), router.Engine())

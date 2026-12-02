@@ -10,6 +10,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"sabree/internal/config"
+	"sabree/internal/infrastructure/ai"
 	"sabree/internal/infrastructure/database/postgres"
 	"sabree/internal/infrastructure/mailer"
 	"sabree/internal/infrastructure/queue"
@@ -39,9 +40,18 @@ func main() {
 	}
 
 	mail := mailer.New(cfg.ResendAPIKey, cfg.MailFrom, appLog)
+	aiClient := ai.NewClient(
+		cfg.AIBaseURL,
+		cfg.AIAPIKey,
+		cfg.AIModelSol,
+		cfg.AIModelLuna,
+		cfg.AIModelAstra,
+		cfg.AIModelTranscribe,
+	)
 
 	workers := river.NewWorkers()
 	river.AddWorker(workers, jobs.NewSendEmailWorker(mail))
+	river.AddWorker(workers, jobs.NewTranscribeAudioWorker(pool, aiClient))
 
 	client, err := queue.NewClient(pool, workers, 20)
 	if err != nil {
