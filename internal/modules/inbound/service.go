@@ -15,13 +15,20 @@ import (
 	"sabree/internal/shared/apperror"
 )
 
+type AudioEnqueuer func(ctx context.Context, projectID, evidenceItemID, filename, audioBase64 string) error
+
 type Service struct {
-	repo  *Repository
-	store storage.Store
+	repo         *Repository
+	store        storage.Store
+	enqueueAudio AudioEnqueuer
 }
 
-func NewService(repo *Repository, store storage.Store) *Service {
-	return &Service{repo: repo, store: store}
+func NewService(repo *Repository, store storage.Store, enqueueAudio AudioEnqueuer) *Service {
+	return &Service{
+		repo:         repo,
+		store:        store,
+		enqueueAudio: enqueueAudio,
+	}
 }
 
 func (s *Service) IngestEmail(ctx context.Context, req InboundEmailRequest) (*InboundEmailResponse, error) {
@@ -95,6 +102,15 @@ func (s *Service) IngestEmail(ctx context.Context, req InboundEmailRequest) (*In
 	if err != nil {
 		return nil, apperror.Internal(err)
 	}
+
+	if s.enqueueAudio != nil {
+		for i, rec := range records {
+			if rec.Category == "voice_note" {
+				_ = s.enqueueAudio(ctx, res.ProjectID, res.EvidenceItemID, rec.Filename, req.Attachments[i].ContentBase64)
+			}
+		}
+	}
+
 	return res, nil
 }
 

@@ -15,6 +15,7 @@ import (
 	"sabree/internal/infrastructure/mailer"
 	"sabree/internal/infrastructure/queue"
 	"sabree/internal/jobs"
+	"sabree/internal/modules/sabreai"
 	"sabree/internal/shared/logger"
 )
 
@@ -49,11 +50,23 @@ func main() {
 		cfg.AIModelTranscribe,
 	)
 
+	aiRepo := sabreai.NewRepository(pool)
+	aiSvc := sabreai.NewService(aiRepo, aiClient)
+
 	workers := river.NewWorkers()
 	river.AddWorker(workers, jobs.NewSendEmailWorker(mail))
 	river.AddWorker(workers, jobs.NewTranscribeAudioWorker(pool, aiClient))
+	river.AddWorker(workers, jobs.NewScheduledCutoffWorker(pool, aiSvc, appLog))
 
-	client, err := queue.NewClient(pool, workers, 20)
+	cutoffSchedule := river.NewPeriodicJob(
+		river.PeriodicInterval(24*time.Hour),
+		func() (river.JobArgs, *river.InsertOpts) {
+			return jobs.ScheduledCutoffArgs{}, nil
+		},
+		nil,
+	)
+
+	client, err := queue.NewClient(pool, workers, 20, cutoffSchedule)
 	if err != nil {
 		log.Fatalf("init queue client: %v", err)
 	}

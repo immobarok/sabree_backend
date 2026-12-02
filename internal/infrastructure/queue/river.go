@@ -11,7 +11,7 @@ import (
 	"github.com/riverqueue/river/rivermigrate"
 )
 
-func NewClient(pool *pgxpool.Pool, workers *river.Workers, maxWorkers int) (*river.Client[pgx.Tx], error) {
+func NewClient(pool *pgxpool.Pool, workers *river.Workers, maxWorkers int, periodicJobs ...*river.PeriodicJob) (*river.Client[pgx.Tx], error) {
 	if maxWorkers <= 0 {
 		maxWorkers = 20
 	}
@@ -22,6 +22,9 @@ func NewClient(pool *pgxpool.Pool, workers *river.Workers, maxWorkers int) (*riv
 		cfg.Queues = map[string]river.QueueConfig{
 			river.QueueDefault: {MaxWorkers: maxWorkers},
 		}
+	}
+	if len(periodicJobs) > 0 {
+		cfg.PeriodicJobs = periodicJobs
 	}
 
 	client, err := river.NewClient(riverpgxv5.New(pool), cfg)

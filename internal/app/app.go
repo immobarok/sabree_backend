@@ -13,7 +13,9 @@ import (
 	"sabree/internal/infrastructure/database/postgres"
 	"sabree/internal/infrastructure/mailer"
 	"sabree/internal/infrastructure/parser"
+	"sabree/internal/infrastructure/queue"
 	"sabree/internal/infrastructure/storage"
+	"sabree/internal/jobs"
 	"sabree/internal/middleware"
 	"sabree/internal/modules/analysis"
 	"sabree/internal/modules/auth"
@@ -113,8 +115,21 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	evidenceSvc := evidence.NewService(evidenceRepo, store)
 	evidenceHandler := evidence.NewHandler(evidenceSvc)
 
+	var enqueueAudio inbound.AudioEnqueuer
+	if queueClient, qErr := queue.NewClient(pg, nil, 0); qErr == nil {
+		enqueueAudio = func(jobCtx context.Context, projectID, evidenceItemID, filename, audioBase64 string) error {
+			_, err := queueClient.Insert(jobCtx, jobs.TranscribeAudioArgs{
+				ProjectID:      projectID,
+				EvidenceItemID: evidenceItemID,
+				Filename:       filename,
+				AudioBase64:    audioBase64,
+			}, nil)
+			return err
+		}
+	}
+
 	inboundRepo := inbound.NewRepository(pg)
-	inboundSvc := inbound.NewService(inboundRepo, store)
+	inboundSvc := inbound.NewService(inboundRepo, store, enqueueAudio)
 	inboundHandler := inbound.NewHandler(inboundSvc, cfg.InboundWebhookSecret)
 
 	aiRepo := sabreai.NewRepository(pg)
