@@ -44,3 +44,11 @@ type UpdateScenarioRequest struct {
 	IsSaved                   *bool   `json:"is_saved"`
 	SubmittedForPlannerReview *bool   `json:"submitted_for_planner_review"`
 }
+
+type SimulateScenarioRequest struct {
+	BaseRevisionID *string     `json:"base_revision_id" binding:"omitempty,uuid"`
+	Name           string      `json:"name" binding:"omitempty,min=2,max=200"`
+	InputSummary   string      `json:"input_summary"`
+	Save           bool        `json:"save"`
+	Inputs         []InputItem `json:"inputs" binding:"required,min=1,dive"`
+}

@@ -3,10 +3,12 @@ package scenarios
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"sabree/internal/domain/cpm"
 	"sabree/pkg/utils"
 )
 
@@ -361,6 +363,87 @@ func (r *Repository) Delete(ctx context.Context, projectID, scenarioID string) (
 		return false, err
 	}
 	return tag.RowsAffected() > 0, nil
+}
+
+func (r *Repository) LoadRevisionGraph(ctx context.Context, projectID string, baseRevisionID *string) (string, []cpm.Node, []cpm.Link, error) {
+	var revisionID string
+	if baseRevisionID != nil {
+		err := r.db.QueryRow(ctx, `
+			SELECT id
+			FROM programme_revisions
+			WHERE project_id = $1 AND id = $2
+		`, projectID, *baseRevisionID).Scan(&revisionID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return "", nil, nil, nil
+			}
+			return "", nil, nil, err
+		}
+	} else {
+		err := r.db.QueryRow(ctx, `
+			SELECT id
+			FROM programme_revisions
+			WHERE project_id = $1
+			ORDER BY is_current DESC, revision_number DESC
+			LIMIT 1
+		`, projectID).Scan(&revisionID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return "", nil, nil, nil
+			}
+			return "", nil, nil, err
+		}
+	}
+
+	actRows, err := r.db.Query(ctx, `
+		SELECT id, activity_code, name, is_milestone, forecast_start, forecast_finish, original_duration_days
+		FROM programme_activities
+		WHERE revision_id = $1
+		ORDER BY sort_order ASC, activity_code ASC
+	`, revisionID)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	defer actRows.Close()
+
+	nodes := make([]cpm.Node, 0)
+	for actRows.Next() {
+		var n cpm.Node
+		var start, finish time.Time
+		if err := actRows.Scan(&n.ID, &n.Code, &n.Name, &n.IsMilestone, &start, &finish, &n.DurationDays); err != nil {
+			return "", nil, nil, err
+		}
+		n.BaseStart = start
+		n.BaseFinish = finish
+		nodes = append(nodes, n)
+	}
+	if err := actRows.Err(); err != nil {
+		return "", nil, nil, err
+	}
+
+	relRows, err := r.db.Query(ctx, `
+		SELECT predecessor_activity_id, successor_activity_id, link_type, lag_days
+		FROM activity_relationships
+		WHERE revision_id = $1
+	`, revisionID)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	defer relRows.Close()
+
+	links := make([]cpm.Link, 0)
+	for relRows.Next() {
+		var l cpm.Link
+		if err := relRows.Scan(&l.PredecessorID, &l.SuccessorID, &l.Type, &l.LagDays); err != nil {
+			return "", nil, nil, err
+		}
+		links = append(links, l)
+	}
+	if err := relRows.Err(); err != nil {
+		return "", nil, nil, err
+	}
+
+	return revisionID, nodes, links, nil
 }
 
 type rowScanner interface {

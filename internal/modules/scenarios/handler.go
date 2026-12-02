@@ -90,3 +90,25 @@ func (h *Handler) Delete(c *gin.Context) {
 
 	response.NoContent(c)
 }
+
+func (h *Handler) Simulate(c *gin.Context) {
+	actor, ok := middleware.CurrentUser(c)
+	if !ok {
+		response.Error(c, apperror.Unauthorized("unauthorized"))
+		return
+	}
+
+	var req SimulateScenarioRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	detail, err := h.svc.Simulate(c.Request.Context(), c.Param("projectId"), req, actor)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, "scenario simulated", detail)
+}

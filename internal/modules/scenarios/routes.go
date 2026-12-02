@@ -17,6 +17,7 @@ func (h *Handler) RegisterRoutes(authMW gin.HandlerFunc, resolveRole middleware.
 		writer := group.Group("")
 		writer.Use(middleware.RequireProjectAccess(resolveRole, "senior_planner", "client_admin", "can_ask_and_review"))
 		writer.POST("", h.Create)
+		writer.POST("/simulate", h.Simulate)
 		writer.PATCH("/:scenarioId", h.Update)
 
 		admin := group.Group("")
