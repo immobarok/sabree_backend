@@ -12,6 +12,7 @@ import (
 	"sabree/internal/infrastructure/database/postgres"
 	"sabree/internal/infrastructure/mailer"
 	"sabree/internal/middleware"
+	"sabree/internal/modules/analysis"
 	"sabree/internal/modules/auth"
 	"sabree/internal/modules/events"
 	"sabree/internal/modules/evidence"
@@ -100,6 +101,10 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 	reportSvc := reports.NewService(reportRepo)
 	reportHandler := reports.NewHandler(reportSvc)
 
+	analysisRepo := analysis.NewRepository(pg)
+	analysisSvc := analysis.NewService(analysisRepo)
+	analysisHandler := analysis.NewHandler(analysisSvc)
+
 	healthHandler := health.NewHandler(pg)
 	helloHandler := hello.NewHandler()
 	router.V1(
@@ -116,6 +121,7 @@ func New(ctx context.Context, cfg *config.Config) (*App, error) {
 		reviewHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
 		scenarioHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
 		reportHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
+		analysisHandler.RegisterRoutes(authMW, projectRepo.GetMembership),
 	)
 
 	srv := server.New(cfg.Addr(), router.Engine())
