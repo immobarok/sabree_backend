@@ -192,3 +192,19 @@ func (h *Handler) UpdateNotificationPrefs(c *gin.Context) {
 
 	response.OK(c, "notification preferences updated", prefs)
 }
+
+func (h *Handler) GetAIUsage(c *gin.Context) {
+	actor, ok := middleware.CurrentUser(c)
+	if !ok {
+		response.Error(c, apperror.Unauthorized("unauthorized"))
+		return
+	}
+
+	summary, err := h.svc.GetAIUsage(c.Request.Context(), c.Param("projectId"), actor)
+	if err != nil {
+		response.Error(c, err)
+		return
+	}
+
+	response.OK(c, "ok", summary)
+}

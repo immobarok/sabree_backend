@@ -245,7 +245,7 @@ func (s *Service) DeleteTrace(ctx context.Context, projectID, traceID string) er
 
 func isValidUploadCategory(v string) bool {
 	switch v {
-	case "programme", "site_diary", "email", "photo", "voice_note", "report", "other":
+	case "programme", "site_diary", "email", "photo", "voice_note", "report", "document", "drawing", "markup", "chronex", "other":
 		return true
 	default:
 		return false

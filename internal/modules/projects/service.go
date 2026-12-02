@@ -112,11 +112,19 @@ func (s *Service) Update(ctx context.Context, id string, req UpdateRequest, acto
 		return nil, err
 	}
 
+	if !actor.IsSabreStaff && (req.DeepAnalysisEnabled != nil || req.MonthlyAnalysisLimit != nil || req.MonthlyDeepAnalysisLimit != nil || req.InboundEmail != nil) {
+		return nil, apperror.Forbidden("only SABRE staff can update AI limits, deep analysis lock, or inbound email")
+	}
+
 	req.Code = utils.TrimPtr(req.Code)
 	req.Name = utils.TrimPtr(req.Name)
+	req.InboundEmail = utils.TrimPtr(req.InboundEmail)
 
 	project, err := s.repo.Update(ctx, id, req)
 	if err != nil {
+		if errors.Is(err, ErrSlugConflict) {
+			return nil, apperror.Conflict("inbound email is already assigned to another project")
+		}
 		if errors.Is(err, ErrForeignKey) {
 			return nil, apperror.BadRequest("invalid lead_planner_user_id")
 		}
@@ -235,6 +243,25 @@ func (s *Service) UpdateNotificationPrefs(ctx context.Context, projectID string,
 		return nil, apperror.Internal(err)
 	}
 	return prefs, nil
+}
+
+func (s *Service) GetAIUsage(ctx context.Context, projectID string, actor *middleware.AuthClaims) (*AIUsageSummary, error) {
+	if !utils.IsValidUUID(projectID) {
+		return nil, apperror.BadRequest("invalid project id")
+	}
+
+	if err := s.requireProjectAccess(ctx, projectID, actor, false); err != nil {
+		return nil, err
+	}
+
+	summary, err := s.repo.GetAIUsageSummary(ctx, projectID)
+	if err != nil {
+		return nil, apperror.Internal(err)
+	}
+	if summary == nil {
+		return nil, apperror.NotFound("project not found")
+	}
+	return summary, nil
 }
 
 func (s *Service) requireProjectAccess(ctx context.Context, projectID string, actor *middleware.AuthClaims, requireAdmin bool) error {

@@ -16,11 +16,24 @@ type Project struct {
 	LanguageCode           string     `json:"language_code"`
 	ContractStartDate      *string    `json:"contract_start_date,omitempty"`
 	ContractCompletionDate string     `json:"contract_completion_date"`
-	LeadPlannerUserID      *string    `json:"lead_planner_user_id,omitempty"`
-	CurrentRevisionID      *string    `json:"current_revision_id,omitempty"`
-	ArchivedAt             *time.Time `json:"archived_at,omitempty"`
-	CreatedAt              time.Time  `json:"created_at"`
-	UpdatedAt              time.Time  `json:"updated_at"`
+	LeadPlannerUserID        *string    `json:"lead_planner_user_id,omitempty"`
+	CurrentRevisionID        *string    `json:"current_revision_id,omitempty"`
+	InboundEmail             *string    `json:"inbound_email,omitempty"`
+	MonthlyAnalysisLimit     int        `json:"monthly_analysis_limit"`
+	MonthlyDeepAnalysisLimit int        `json:"monthly_deep_analysis_limit"`
+	DeepAnalysisEnabled      bool       `json:"deep_analysis_enabled"`
+	ArchivedAt               *time.Time `json:"archived_at,omitempty"`
+	CreatedAt                time.Time  `json:"created_at"`
+	UpdatedAt                time.Time  `json:"updated_at"`
+}
+
+type AIUsageSummary struct {
+	ProjectID                string `json:"project_id"`
+	DeepAnalysisEnabled      bool   `json:"deep_analysis_enabled"`
+	MonthlyAnalysisLimit     int    `json:"monthly_analysis_limit"`
+	MonthlyAnalysisUsed      int    `json:"monthly_analysis_used"`
+	MonthlyDeepAnalysisLimit int    `json:"monthly_deep_analysis_limit"`
+	MonthlyDeepAnalysisUsed  int    `json:"monthly_deep_analysis_used"`
 }
 
 type Member struct {

@@ -83,7 +83,7 @@ func (h *Handler) Decide(c *gin.Context) {
 		return
 	}
 
-	detail, err := h.svc.Decide(c.Request.Context(), c.Param("projectId"), c.Param("proposalId"), req, actor)
+	detail, err := h.svc.Decide(c.Request.Context(), c.Param("projectId"), c.Param("proposalId"), req, actor, c.ClientIP())
 	if err != nil {
 		response.Error(c, err)
 		return

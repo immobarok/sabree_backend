@@ -12,23 +12,31 @@ type CreateRequest struct {
 	ReportingCutoffDay     *int16  `json:"reporting_cutoff_day" binding:"omitempty,gte=1,lte=7"`
 	LanguageCode           string  `json:"language_code" binding:"omitempty,max=16"`
 	ContractStartDate      *string `json:"contract_start_date" binding:"omitempty,datetime=2006-01-02"`
-	ContractCompletionDate string  `json:"contract_completion_date" binding:"required,datetime=2006-01-02"`
-	LeadPlannerUserID      *string `json:"lead_planner_user_id" binding:"omitempty,uuid"`
+	ContractCompletionDate   string  `json:"contract_completion_date" binding:"required,datetime=2006-01-02"`
+	LeadPlannerUserID        *string `json:"lead_planner_user_id" binding:"omitempty,uuid"`
+	InboundEmail             *string `json:"inbound_email" binding:"omitempty,email"`
+	MonthlyAnalysisLimit     *int    `json:"monthly_analysis_limit" binding:"omitempty,gte=0"`
+	MonthlyDeepAnalysisLimit *int    `json:"monthly_deep_analysis_limit" binding:"omitempty,gte=0"`
+	DeepAnalysisEnabled      *bool   `json:"deep_analysis_enabled"`
 }
 
 type UpdateRequest struct {
-	Code                   *string `json:"code" binding:"omitempty,min=2,max=40"`
-	Name                   *string `json:"name" binding:"omitempty,min=2,max=160"`
-	PackageTier            *string `json:"package_tier" binding:"omitempty,oneof=planning_assist remote_planner_monthly remote_planner_weekly remote_portfolio_planning"`
-	PlanningSoftware       *string `json:"planning_software" binding:"omitempty,oneof=asta_powerproject microsoft_project primavera_p6"`
-	Timezone               *string `json:"timezone" binding:"omitempty,max=64"`
-	WorkingWeek            *string `json:"working_week" binding:"omitempty,max=40"`
-	ReportingCutoffDay     *int16  `json:"reporting_cutoff_day" binding:"omitempty,gte=1,lte=7"`
-	LanguageCode           *string `json:"language_code" binding:"omitempty,max=16"`
-	ContractStartDate      *string `json:"contract_start_date" binding:"omitempty,datetime=2006-01-02"`
-	ContractCompletionDate *string `json:"contract_completion_date" binding:"omitempty,datetime=2006-01-02"`
-	LeadPlannerUserID      *string `json:"lead_planner_user_id" binding:"omitempty,uuid"`
-	Archived               *bool   `json:"archived"`
+	Code                     *string `json:"code" binding:"omitempty,min=2,max=40"`
+	Name                     *string `json:"name" binding:"omitempty,min=2,max=160"`
+	PackageTier              *string `json:"package_tier" binding:"omitempty,oneof=planning_assist remote_planner_monthly remote_planner_weekly remote_portfolio_planning"`
+	PlanningSoftware         *string `json:"planning_software" binding:"omitempty,oneof=asta_powerproject microsoft_project primavera_p6"`
+	Timezone                 *string `json:"timezone" binding:"omitempty,max=64"`
+	WorkingWeek              *string `json:"working_week" binding:"omitempty,max=40"`
+	ReportingCutoffDay       *int16  `json:"reporting_cutoff_day" binding:"omitempty,gte=1,lte=7"`
+	LanguageCode             *string `json:"language_code" binding:"omitempty,max=16"`
+	ContractStartDate        *string `json:"contract_start_date" binding:"omitempty,datetime=2006-01-02"`
+	ContractCompletionDate   *string `json:"contract_completion_date" binding:"omitempty,datetime=2006-01-02"`
+	LeadPlannerUserID        *string `json:"lead_planner_user_id" binding:"omitempty,uuid"`
+	InboundEmail             *string `json:"inbound_email" binding:"omitempty,email"`
+	MonthlyAnalysisLimit     *int    `json:"monthly_analysis_limit" binding:"omitempty,gte=0"`
+	MonthlyDeepAnalysisLimit *int    `json:"monthly_deep_analysis_limit" binding:"omitempty,gte=0"`
+	DeepAnalysisEnabled      *bool   `json:"deep_analysis_enabled"`
+	Archived                 *bool   `json:"archived"`
 }
 
 type UpdateMemberRequest struct {

@@ -31,6 +31,10 @@ const projectColumns = `
 	to_char(p.contract_completion_date, 'YYYY-MM-DD'),
 	p.lead_planner_user_id,
 	p.current_revision_id,
+	p.inbound_email,
+	p.monthly_analysis_limit,
+	p.monthly_deep_analysis_limit,
+	p.deep_analysis_enabled,
 	p.archived_at,
 	p.created_at,
 	p.updated_at
@@ -60,9 +64,13 @@ func (r *Repository) Create(ctx context.Context, req CreateRequest, slug string,
 			language_code,
 			contract_start_date,
 			contract_completion_date,
-			lead_planner_user_id
+			lead_planner_user_id,
+			inbound_email,
+			monthly_analysis_limit,
+			monthly_deep_analysis_limit,
+			deep_analysis_enabled
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12::date, $13)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12::date, $13, $14, COALESCE($15, 100), COALESCE($16, 10), COALESCE($17, false))
 		RETURNING
 			id,
 			organization_id,
@@ -79,6 +87,10 @@ func (r *Repository) Create(ctx context.Context, req CreateRequest, slug string,
 			to_char(contract_completion_date, 'YYYY-MM-DD'),
 			lead_planner_user_id,
 			current_revision_id,
+			inbound_email,
+			monthly_analysis_limit,
+			monthly_deep_analysis_limit,
+			deep_analysis_enabled,
 			archived_at,
 			created_at,
 			updated_at
@@ -96,6 +108,10 @@ func (r *Repository) Create(ctx context.Context, req CreateRequest, slug string,
 		req.ContractStartDate,
 		req.ContractCompletionDate,
 		req.LeadPlannerUserID,
+		req.InboundEmail,
+		req.MonthlyAnalysisLimit,
+		req.MonthlyDeepAnalysisLimit,
+		req.DeepAnalysisEnabled,
 	).Scan(
 		&p.ID,
 		&p.OrganizationID,
@@ -112,6 +128,10 @@ func (r *Repository) Create(ctx context.Context, req CreateRequest, slug string,
 		&p.ContractCompletionDate,
 		&p.LeadPlannerUserID,
 		&p.CurrentRevisionID,
+		&p.InboundEmail,
+		&p.MonthlyAnalysisLimit,
+		&p.MonthlyDeepAnalysisLimit,
+		&p.DeepAnalysisEnabled,
 		&p.ArchivedAt,
 		&p.CreatedAt,
 		&p.UpdatedAt,
@@ -214,6 +234,10 @@ func (r *Repository) FindByID(ctx context.Context, id string) (*Project, error) 
 		&p.ContractCompletionDate,
 		&p.LeadPlannerUserID,
 		&p.CurrentRevisionID,
+		&p.InboundEmail,
+		&p.MonthlyAnalysisLimit,
+		&p.MonthlyDeepAnalysisLimit,
+		&p.DeepAnalysisEnabled,
 		&p.ArchivedAt,
 		&p.CreatedAt,
 		&p.UpdatedAt,
@@ -242,9 +266,13 @@ func (r *Repository) Update(ctx context.Context, id string, req UpdateRequest) (
 		    contract_start_date = COALESCE($10::date, contract_start_date),
 		    contract_completion_date = COALESCE($11::date, contract_completion_date),
 		    lead_planner_user_id = COALESCE($12, lead_planner_user_id),
+		    inbound_email = COALESCE($13, inbound_email),
+		    monthly_analysis_limit = COALESCE($14, monthly_analysis_limit),
+		    monthly_deep_analysis_limit = COALESCE($15, monthly_deep_analysis_limit),
+		    deep_analysis_enabled = COALESCE($16, deep_analysis_enabled),
 		    archived_at = CASE
-		      WHEN $13::boolean IS TRUE THEN COALESCE(archived_at, now())
-		      WHEN $13::boolean IS FALSE THEN NULL
+		      WHEN $17::boolean IS TRUE THEN COALESCE(archived_at, now())
+		      WHEN $17::boolean IS FALSE THEN NULL
 		      ELSE archived_at
 		    END
 		WHERE id = $1
@@ -264,6 +292,10 @@ func (r *Repository) Update(ctx context.Context, id string, req UpdateRequest) (
 			to_char(contract_completion_date, 'YYYY-MM-DD'),
 			lead_planner_user_id,
 			current_revision_id,
+			inbound_email,
+			monthly_analysis_limit,
+			monthly_deep_analysis_limit,
+			deep_analysis_enabled,
 			archived_at,
 			created_at,
 			updated_at
@@ -280,6 +312,10 @@ func (r *Repository) Update(ctx context.Context, id string, req UpdateRequest) (
 		req.ContractStartDate,
 		req.ContractCompletionDate,
 		req.LeadPlannerUserID,
+		req.InboundEmail,
+		req.MonthlyAnalysisLimit,
+		req.MonthlyDeepAnalysisLimit,
+		req.DeepAnalysisEnabled,
 		req.Archived,
 	).Scan(
 		&p.ID,
@@ -297,6 +333,10 @@ func (r *Repository) Update(ctx context.Context, id string, req UpdateRequest) (
 		&p.ContractCompletionDate,
 		&p.LeadPlannerUserID,
 		&p.CurrentRevisionID,
+		&p.InboundEmail,
+		&p.MonthlyAnalysisLimit,
+		&p.MonthlyDeepAnalysisLimit,
+		&p.DeepAnalysisEnabled,
 		&p.ArchivedAt,
 		&p.CreatedAt,
 		&p.UpdatedAt,
@@ -539,6 +579,10 @@ func scanProjects(rows pgx.Rows) ([]Project, error) {
 			&p.ContractCompletionDate,
 			&p.LeadPlannerUserID,
 			&p.CurrentRevisionID,
+			&p.InboundEmail,
+			&p.MonthlyAnalysisLimit,
+			&p.MonthlyDeepAnalysisLimit,
+			&p.DeepAnalysisEnabled,
 			&p.ArchivedAt,
 			&p.CreatedAt,
 			&p.UpdatedAt,
@@ -548,6 +592,47 @@ func scanProjects(rows pgx.Rows) ([]Project, error) {
 		items = append(items, p)
 	}
 	return items, rows.Err()
+}
+
+func (r *Repository) GetAIUsageSummary(ctx context.Context, projectID string) (*AIUsageSummary, error) {
+	var s AIUsageSummary
+	err := r.db.QueryRow(ctx, `
+		SELECT
+			p.id,
+			p.deep_analysis_enabled,
+			p.monthly_analysis_limit,
+			COALESCE((
+				SELECT count(*)
+				FROM ai_usage_logs l
+				WHERE l.project_id = p.id
+				  AND l.feature = 'sabre_analysis'
+				  AND l.created_at >= date_trunc('month', now())
+			), 0),
+			p.monthly_deep_analysis_limit,
+			COALESCE((
+				SELECT count(*)
+				FROM ai_usage_logs l
+				WHERE l.project_id = p.id
+				  AND l.feature = 'deep_analysis'
+				  AND l.created_at >= date_trunc('month', now())
+			), 0)
+		FROM projects p
+		WHERE p.id = $1
+	`, projectID).Scan(
+		&s.ProjectID,
+		&s.DeepAnalysisEnabled,
+		&s.MonthlyAnalysisLimit,
+		&s.MonthlyAnalysisUsed,
+		&s.MonthlyDeepAnalysisLimit,
+		&s.MonthlyDeepAnalysisUsed,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &s, nil
 }
 
 func mapPgError(err error) error {

@@ -28,7 +28,7 @@ type FieldAdjustment struct {
 }
 
 type DecisionRequest struct {
-	ApprovalState  string            `json:"approval_state" binding:"required,oneof=approved adjusted rejected clarification_requested"`
+	ApprovalState  string            `json:"approval_state" binding:"required,oneof=approved adjusted rejected deferred clarification_requested"`
 	PlannerComment *string           `json:"planner_comment"`
 	Adjustments    []FieldAdjustment `json:"adjustments" binding:"omitempty,dive"`
 }

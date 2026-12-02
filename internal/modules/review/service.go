@@ -46,7 +46,7 @@ func (s *Service) List(ctx context.Context, projectID string, filter ListFilter,
 	}
 	if filter.ApprovalState != nil {
 		switch *filter.ApprovalState {
-		case "pending", "approved", "adjusted", "rejected", "clarification_requested":
+		case "pending", "approved", "adjusted", "rejected", "deferred", "clarification_requested":
 		default:
 			return nil, pagination.Meta{}, apperror.BadRequest("invalid approval_state")
 		}
@@ -91,14 +91,14 @@ func (s *Service) GetByID(ctx context.Context, projectID, proposalID string) (*P
 	}, nil
 }
 
-func (s *Service) Decide(ctx context.Context, projectID, proposalID string, req DecisionRequest, actor *middleware.AuthClaims) (*ProposalDetail, error) {
+func (s *Service) Decide(ctx context.Context, projectID, proposalID string, req DecisionRequest, actor *middleware.AuthClaims, ipStr string) (*ProposalDetail, error) {
 	if !utils.IsValidUUID(proposalID) {
 		return nil, apperror.BadRequest("invalid proposal id")
 	}
 
 	req.PlannerComment = utils.TrimPtr(req.PlannerComment)
 
-	detail, err := s.repo.Decide(ctx, projectID, proposalID, actor.UserID, req)
+	detail, err := s.repo.Decide(ctx, projectID, proposalID, actor.UserID, ipStr, req)
 	if err != nil {
 		return nil, apperror.Internal(err)
 	}

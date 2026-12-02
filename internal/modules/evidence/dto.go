@@ -4,7 +4,7 @@ import "encoding/json"
 
 type CreateUploadRequest struct {
 	UploaderLabel    *string `json:"uploader_label" binding:"omitempty,max=160"`
-	Category         string  `json:"category" binding:"required,oneof=programme site_diary email photo voice_note report other"`
+	Category         string  `json:"category" binding:"required,oneof=programme site_diary email photo voice_note report document drawing markup chronex other"`
 	OriginalFilename string  `json:"original_filename" binding:"required,min=1,max=255"`
 	MimeType         string  `json:"mime_type" binding:"required,min=1,max=120"`
 	FileSizeBytes    int64   `json:"file_size_bytes" binding:"gte=0"`
@@ -26,7 +26,7 @@ type UploadFilter struct {
 type CreateEvidenceRequest struct {
 	FileUploadID   *string         `json:"file_upload_id" binding:"omitempty,uuid"`
 	Code           string          `json:"code" binding:"required,min=1,max=40"`
-	Category       string          `json:"category" binding:"required,oneof=programme site_diary email photo voice_note report other"`
+	Category       string          `json:"category" binding:"required,oneof=programme site_diary email photo voice_note report document drawing markup chronex other"`
 	Title          string          `json:"title" binding:"required,min=2,max=240"`
 	AuthorName     *string         `json:"author_name" binding:"omitempty,max=120"`
 	AuthorRole     *string         `json:"author_role" binding:"omitempty,max=120"`

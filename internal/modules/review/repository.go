@@ -2,7 +2,9 @@ package review
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/netip"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -235,7 +237,7 @@ func (r *Repository) ListFields(ctx context.Context, proposalID string) ([]Propo
 	return items, rows.Err()
 }
 
-func (r *Repository) Decide(ctx context.Context, projectID, proposalID, reviewedBy string, req DecisionRequest) (*ProposalDetail, error) {
+func (r *Repository) Decide(ctx context.Context, projectID, proposalID, reviewedBy, ipStr string, req DecisionRequest) (*ProposalDetail, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -312,6 +314,36 @@ func (r *Repository) Decide(ctx context.Context, projectID, proposalID, reviewed
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	var orgID string
+	if err := tx.QueryRow(ctx, `SELECT organization_id FROM projects WHERE id = $1`, projectID).Scan(&orgID); err != nil {
+		return nil, err
+	}
+
+	auditPayload, err := json.Marshal(map[string]any{
+		"activity_code":       prop.ActivityCode,
+		"evidence_item_id":    prop.EvidenceItemID,
+		"proposed_from_label": prop.ProposedFromLabel,
+		"confidence":          prop.Confidence,
+		"approval_state":      prop.ApprovalState,
+		"planner_comment":     prop.PlannerComment,
+		"fields":              fields,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	var ipAddr *netip.Addr
+	if parsed, err := netip.ParseAddr(ipStr); err == nil {
+		ipAddr = &parsed
+	}
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO audit_logs (organization_id, project_id, actor_user_id, action, entity_type, entity_id, metadata, ip_address)
+		VALUES ($1, $2, $3, $4, 'review_proposal', $5, $6::jsonb, $7)
+	`, orgID, projectID, reviewedBy, "proposal."+prop.ApprovalState, prop.ID, string(auditPayload), ipAddr); err != nil {
 		return nil, err
 	}
 
